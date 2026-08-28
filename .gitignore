@@ -1,0 +1,6 @@
+﻿# AutoGit Local Tools
+.autogit/
+autogit.ps1
+autogit
+
+node_modules

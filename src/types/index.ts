@@ -1,0 +1,109 @@
+export const ME_ID = 'me_user_id';
+
+export enum BalanceStatus {
+  YOU_OWE = 'YOU_OWE',
+  OWES_YOU = 'OWES_YOU',
+  SETTLED = 'SETTLED'
+}
+
+export enum TransactionType {
+  EXPENSE = 'EXPENSE',
+  SETTLEMENT = 'SETTLEMENT'
+}
+
+export enum Category {
+  FOOD = 'FOOD',
+  DRINKS = 'DRINKS',
+  GROCERIES = 'GROCERIES',
+  TRAVEL = 'TRAVEL',
+  ROOM = 'ROOM',
+  ENTERTAINMENT = 'ENTERTAINMENT',
+  OTHER = 'OTHER'
+}
+
+export interface Person {
+  id: string;
+  name: string;
+  nickname?: string | null;
+  colorHex: string;
+  upiId?: string | null;
+  phoneNumber?: string | null;
+  isArchived: boolean;
+  createdAt: number;
+}
+
+export interface Transaction {
+  id: string;
+  payerId: string;
+  receiverId: string;
+  amountPaise: number;
+  description: string;
+  category: Category;
+  dateTimestamp: number;
+  type: TransactionType;
+  createdAt: number;
+  groupId?: string | null;
+}
+
+export interface SplitGroup {
+  id: string;
+  payerId: string;
+  totalAmountPaise: number;
+  description: string;
+  categoryName: string;
+  dateTimestamp: number;
+  createdAt: number;
+}
+
+export interface SplitParticipant {
+  id: string;
+  groupId: string;
+  personId: string;
+  totalSharePaise: number;
+}
+
+export interface SplitLineItem {
+  id: string;
+  groupId: string;
+  personId: string;
+  name: string;
+  amountPaise: number;
+}
+
+export interface SplitGroupWithDetails {
+  group: SplitGroup;
+  participants: SplitParticipant[];
+  lineItems: SplitLineItem[];
+}
+
+export interface RoommateBalance {
+  roommate: Person;
+  netAmountPaise: number; // Positive = You owe them, Negative = They owe you, Zero = Settled
+  status: BalanceStatus;
+  absAmountPaise: number;
+}
+
+export interface GlobalBalanceSummary {
+  totalToPayPaise: number;
+  totalToReceivePaise: number;
+  netBalancePaise: number; // totalToReceive - totalToPay
+  roommateBalances: RoommateBalance[];
+}
+
+export interface UserProfile {
+  name: string;
+  colorHex?: string;
+  upiId?: string;
+}
+
+export interface BackupDto {
+  backupVersion: number;
+  appVersion: string;
+  exportedAt: string;
+  profile: UserProfile;
+  people: Person[];
+  transactions: Transaction[];
+  splitGroups: SplitGroup[];
+  splitParticipants: SplitParticipant[];
+  splitLineItems: SplitLineItem[];
+}

@@ -1,0 +1,222 @@
+import React, { useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../../db/database';
+import { deleteTransaction } from '../../db/repositories';
+import { formatINR } from '../../domain/currencyUtils';
+import { ME_ID, Person, Transaction, TransactionType } from '../../types';
+import { DigitalBillModal } from './DigitalBillModal';
+import { Search, Trash2, ArrowUpRight, CreditCard, Receipt, X } from 'lucide-react';
+import './HistoryScreen.css';
+
+export const HistoryScreen: React.FC = () => {
+  const transactions = useLiveQuery(() => db.transactions.orderBy('dateTimestamp').reverse().toArray(), []);
+  const people = useLiveQuery(() => db.people.toArray(), []);
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedPersonId, setSelectedPersonId] = useState<string>('ALL');
+
+  // Modals state
+  const [selectedSplitGroupId, setSelectedSplitGroupId] = useState<string | null>(null);
+  const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
+
+  if (!transactions || !people) {
+    return <div className="loading-state">Loading history...</div>;
+  }
+
+  const peopleMap: Record<string, Person> = {};
+  people.forEach((p) => {
+    peopleMap[p.id] = p;
+  });
+
+  const activeRoommates = people.filter((p) => p.id !== ME_ID);
+
+  // Filter transactions
+  const filteredTxs = transactions.filter((tx) => {
+    // Person filter
+    if (selectedPersonId !== 'ALL') {
+      if (tx.payerId !== selectedPersonId && tx.receiverId !== selectedPersonId) {
+        return false;
+      }
+    }
+
+    // Search query
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      const descMatch = tx.description.toLowerCase().includes(q);
+      const payerName = (peopleMap[tx.payerId]?.name || '').toLowerCase();
+      const receiverName = (peopleMap[tx.receiverId]?.name || '').toLowerCase();
+      return descMatch || payerName.includes(q) || receiverName.includes(q);
+    }
+
+    return true;
+  });
+
+  // Group by date string (e.g. 19 AUGUST 2026)
+  const grouped: Record<string, Transaction[]> = {};
+  filteredTxs.forEach((tx) => {
+    const d = new Date(tx.dateTimestamp);
+    const dateStr = d.toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
+    }).toUpperCase();
+
+    if (!grouped[dateStr]) grouped[dateStr] = [];
+    grouped[dateStr].push(tx);
+  });
+
+  const handleDelete = async (txId: string) => {
+    if (window.confirm('Delete this transaction? If it belongs to a split expense, the entire split bill will be removed.')) {
+      await deleteTransaction(txId);
+      setSelectedTx(null);
+    }
+  };
+
+  return (
+    <div className="history-container">
+      <div className="page-header">
+        <div>
+          <h2>History</h2>
+          <p className="page-sub">All shared expenses and settlements</p>
+        </div>
+      </div>
+
+      {/* Filter Bar */}
+      <div className="filter-bar">
+        <div className="search-input-wrapper">
+          <Search size={16} className="search-icon" />
+          <input
+            type="text"
+            placeholder="Search description or person..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+          {searchQuery && (
+            <button className="clear-search" onClick={() => setSearchQuery('')}>
+              <X size={14} />
+            </button>
+          )}
+        </div>
+
+        <select
+          className="person-filter-select"
+          value={selectedPersonId}
+          onChange={(e) => setSelectedPersonId(e.target.value)}
+        >
+          <option value="ALL">All Roommates</option>
+          {activeRoommates.map((p) => (
+            <option key={p.id} value={p.id}>{p.name}</option>
+          ))}
+        </select>
+      </div>
+
+      {/* Transactions Grouped List */}
+      {Object.keys(grouped).length === 0 ? (
+        <div className="empty-card cozy-card">No transactions found.</div>
+      ) : (
+        <div className="date-groups">
+          {Object.entries(grouped).map(([dateLabel, txs]) => (
+            <div key={dateLabel} className="date-group">
+              <div className="date-group-title">{dateLabel}</div>
+              <div className="tx-list">
+                {txs.map((tx) => {
+                  const payerName = tx.payerId === ME_ID ? 'You' : peopleMap[tx.payerId]?.name || 'Unknown';
+                  const receiverName = tx.receiverId === ME_ID ? 'You' : peopleMap[tx.receiverId]?.name || 'Unknown';
+
+                  const isSplit = !!tx.groupId;
+                  const isSettlement = tx.type === TransactionType.SETTLEMENT;
+
+                  return (
+                    <div
+                      key={tx.id}
+                      className="tx-card cozy-card"
+                      onClick={() => {
+                        if (isSplit && tx.groupId) {
+                          setSelectedSplitGroupId(tx.groupId);
+                        } else {
+                          setSelectedTx(tx);
+                        }
+                      }}
+                    >
+                      <div className="tx-left">
+                        <div className={`tx-icon ${isSettlement ? 'settlement' : isSplit ? 'split' : 'expense'}`}>
+                          {isSettlement ? <CreditCard size={18} /> : isSplit ? <Receipt size={18} /> : <ArrowUpRight size={18} />}
+                        </div>
+                        <div className="tx-info">
+                          <span className="tx-desc">{tx.description}</span>
+                          <span className="tx-flow">
+                            {payerName} → {receiverName}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="tx-right">
+                        <span className={`tx-amount num-mono ${tx.payerId === ME_ID ? 'pos' : 'neg'}`}>
+                          {formatINR(tx.amountPaise)}
+                        </span>
+                        {isSplit && <span className="split-badge">SPLIT BILL</span>}
+                        {isSettlement && <span className="settlement-badge">SETTLEMENT</span>}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Digital Bill Modal */}
+      {selectedSplitGroupId && (
+        <DigitalBillModal
+          groupId={selectedSplitGroupId}
+          onClose={() => setSelectedSplitGroupId(null)}
+        />
+      )}
+
+      {/* Standard Transaction Detail Modal */}
+      {selectedTx && !selectedTx.groupId && (
+        <div className="modal-overlay">
+          <div className="modal-content cozy-card">
+            <div className="modal-header">
+              <h3>Transaction Details</h3>
+              <button onClick={() => setSelectedTx(null)}><X size={20} /></button>
+            </div>
+
+            <div className="tx-detail-body">
+              <div className="detail-row">
+                <span className="lbl">Description:</span>
+                <span className="val">{selectedTx.description}</span>
+              </div>
+              <div className="detail-row">
+                <span className="lbl">Amount:</span>
+                <span className="val num-mono">{formatINR(selectedTx.amountPaise)}</span>
+              </div>
+              <div className="detail-row">
+                <span className="lbl">Payer:</span>
+                <span className="val">{selectedTx.payerId === ME_ID ? 'You' : peopleMap[selectedTx.payerId]?.name}</span>
+              </div>
+              <div className="detail-row">
+                <span className="lbl">Receiver:</span>
+                <span className="val">{selectedTx.receiverId === ME_ID ? 'You' : peopleMap[selectedTx.receiverId]?.name}</span>
+              </div>
+              <div className="detail-row">
+                <span className="lbl">Type:</span>
+                <span className="val">{selectedTx.type}</span>
+              </div>
+            </div>
+
+            <div className="modal-actions">
+              <button className="btn-danger" onClick={() => handleDelete(selectedTx.id)}>
+                <Trash2 size={16} /> Delete
+              </button>
+              <button className="btn-secondary" onClick={() => setSelectedTx(null)}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

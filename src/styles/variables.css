@@ -1,0 +1,38 @@
+:root {
+  --bg-dark: #07090e;
+  --bg-surface: #0e121a;
+  --bg-card: #151b26;
+  --bg-card-hover: #1c2434;
+  --bg-overlay: rgba(7, 9, 14, 0.85);
+
+  --border-subtle: #1e2838;
+  --border-active: #2a384e;
+  --border-cyan: rgba(0, 240, 255, 0.3);
+  --border-green: rgba(0, 255, 102, 0.3);
+  --border-orange: rgba(255, 85, 85, 0.3);
+
+  --text-primary: #e2e8f0;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --text-inverse: #07090e;
+
+  --neon-cyan: #00f0ff;
+  --neon-cyan-glow: 0 0 12px rgba(0, 240, 255, 0.25);
+  --neon-green: #00ff66;
+  --neon-green-glow: 0 0 12px rgba(0, 255, 102, 0.25);
+  --neon-orange: #ff5555;
+  --neon-orange-glow: 0 0 12px rgba(255, 85, 85, 0.25);
+  --neon-yellow: #ffe600;
+  --neon-purple: #9d00ff;
+
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'Fira Code', monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-full: 9999px;
+
+  --transition-fast: 0.15s ease;
+  --transition-normal: 0.25s ease;
+}

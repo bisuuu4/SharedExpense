@@ -1,0 +1,161 @@
+import React, { useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../../db/database';
+import { calculateRoommateBalance } from '../../domain/balanceEngine';
+import { formatINR } from '../../domain/currencyUtils';
+import { BalanceStatus, ME_ID, Person, Transaction, TransactionType } from '../../types';
+import { DigitalBillModal } from '../history/DigitalBillModal';
+import { ArrowLeft, CreditCard, ArrowUpRight, Receipt, X } from 'lucide-react';
+import './PersonDetailsScreen.css';
+
+interface PersonDetailsScreenProps {
+  person: Person;
+  onBack: () => void;
+  onOpenSettle: (person: Person) => void;
+}
+
+export const PersonDetailsScreen: React.FC<PersonDetailsScreenProps> = ({
+  person, onBack, onOpenSettle
+}) => {
+  const transactions = useLiveQuery(() => db.transactions.toArray(), []);
+  const people = useLiveQuery(() => db.people.toArray(), []);
+
+  const [selectedSplitGroupId, setSelectedSplitGroupId] = useState<string | null>(null);
+  const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
+
+  if (!transactions || !people) return null;
+
+  const balance = calculateRoommateBalance(person, transactions);
+
+  // Filter transactions involving this person and ME
+  const personTxs = transactions
+    .filter((tx) =>
+      (tx.payerId === person.id && tx.receiverId === ME_ID) ||
+      (tx.payerId === ME_ID && tx.receiverId === person.id)
+    )
+    .sort((a, b) => b.dateTimestamp - a.dateTimestamp);
+
+  // Group by date
+  const grouped: Record<string, Transaction[]> = {};
+  personTxs.forEach((tx) => {
+    const d = new Date(tx.dateTimestamp);
+    const dateStr = d.toLocaleDateString('en-IN', {
+      day: 'numeric', month: 'long', year: 'numeric'
+    }).toUpperCase();
+    if (!grouped[dateStr]) grouped[dateStr] = [];
+    grouped[dateStr].push(tx);
+  });
+
+  return (
+    <div className="person-details-container">
+      {/* Header */}
+      <div className="pd-header">
+        <button className="pd-back-btn" onClick={onBack}><ArrowLeft size={20} /></button>
+        <div className="pd-avatar" style={{ backgroundColor: person.colorHex }}>
+          {person.name.charAt(0).toUpperCase()}
+        </div>
+        <div className="pd-info">
+          <h2>{person.name}</h2>
+          {person.upiId && <span className="pd-upi">{person.upiId}</span>}
+        </div>
+      </div>
+
+      {/* Balance Card */}
+      <div className={`pd-balance-card ${balance.status}`}>
+        <div className="pd-balance-label">
+          {balance.status === BalanceStatus.YOU_OWE && 'YOU OWE'}
+          {balance.status === BalanceStatus.OWES_YOU && `${person.name.toUpperCase()} OWES YOU`}
+          {balance.status === BalanceStatus.SETTLED && 'ALL SETTLED'}
+        </div>
+        <div className="pd-balance-amount num-mono">{formatINR(balance.absAmountPaise)}</div>
+        {balance.absAmountPaise > 0 && (
+          <button className="pd-settle-btn" onClick={() => onOpenSettle(person)}>
+            <CreditCard size={16} /> Settle Up
+          </button>
+        )}
+      </div>
+
+      {/* Transaction History with this person */}
+      <div className="pd-history-section">
+        <h3 className="pd-section-title">SHARED HISTORY ({personTxs.length})</h3>
+
+        {personTxs.length === 0 ? (
+          <div className="empty-card cozy-card">No shared expenses with {person.name} yet.</div>
+        ) : (
+          <div className="date-groups">
+            {Object.entries(grouped).map(([dateLabel, txs]) => (
+              <div key={dateLabel} className="date-group">
+                <div className="date-group-title">{dateLabel}</div>
+                <div className="tx-list">
+                  {txs.map((tx) => {
+                    const isSplit = !!tx.groupId;
+                    const isSettlement = tx.type === TransactionType.SETTLEMENT;
+                    const iMePaid = tx.payerId === ME_ID;
+
+                    return (
+                      <div key={tx.id} className="tx-card cozy-card"
+                        onClick={() => {
+                          if (isSplit && tx.groupId) {
+                            setSelectedSplitGroupId(tx.groupId);
+                          } else {
+                            setSelectedTx(tx);
+                          }
+                        }}>
+                        <div className="tx-left">
+                          <div className={`tx-icon ${isSettlement ? 'settlement' : isSplit ? 'split' : 'expense'}`}>
+                            {isSettlement ? <CreditCard size={18} /> : isSplit ? <Receipt size={18} /> : <ArrowUpRight size={18} />}
+                          </div>
+                          <div className="tx-info">
+                            <span className="tx-desc">{tx.description}</span>
+                            <span className="tx-flow">
+                              {iMePaid ? 'You' : person.name} → {iMePaid ? person.name : 'You'}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="tx-right">
+                          <span className={`tx-amount num-mono ${iMePaid ? 'pos' : 'neg'}`}>
+                            {formatINR(tx.amountPaise)}
+                          </span>
+                          {isSplit && <span className="split-badge">SPLIT</span>}
+                          {isSettlement && <span className="settlement-badge">SETTLED</span>}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Digital Bill Modal */}
+      {selectedSplitGroupId && (
+        <DigitalBillModal groupId={selectedSplitGroupId} onClose={() => setSelectedSplitGroupId(null)} />
+      )}
+
+      {/* Transaction Detail Modal */}
+      {selectedTx && !selectedTx.groupId && (
+        <div className="modal-overlay">
+          <div className="modal-content cozy-card">
+            <div className="modal-header">
+              <h3>Transaction Details</h3>
+              <button onClick={() => setSelectedTx(null)}><X size={20} /></button>
+            </div>
+            <div className="tx-detail-body">
+              <div className="detail-row"><span className="lbl">Description</span><span>{selectedTx.description}</span></div>
+              <div className="detail-row"><span className="lbl">Amount</span><span className="num-mono">{formatINR(selectedTx.amountPaise)}</span></div>
+              <div className="detail-row"><span className="lbl">Paid by</span><span>{selectedTx.payerId === ME_ID ? 'You' : person.name}</span></div>
+              <div className="detail-row"><span className="lbl">Paid for</span><span>{selectedTx.receiverId === ME_ID ? 'You' : person.name}</span></div>
+              <div className="detail-row"><span className="lbl">Type</span><span>{selectedTx.type}</span></div>
+              <div className="detail-row"><span className="lbl">Date</span><span>{new Date(selectedTx.dateTimestamp).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span></div>
+            </div>
+            <div className="modal-actions">
+              <button className="btn-secondary" onClick={() => setSelectedTx(null)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

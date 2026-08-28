@@ -1,0 +1,156 @@
+.settlement-card {
+  width: 100%;
+  max-width: 440px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-cyan);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.settlement-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 20px;
+  background: var(--bg-dark);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.relationship-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.owe-text { color: var(--neon-orange); }
+.receive-text { color: var(--neon-green); }
+.settled-text { color: var(--text-muted); }
+
+.summary-amount {
+  font-size: 2.2rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.amount-mode-toggle {
+  display: flex;
+  background: var(--bg-dark);
+  border-radius: var(--radius-sm);
+  padding: 3px;
+  border: 1px solid var(--border-subtle);
+}
+
+.mode-btn {
+  flex: 1;
+  padding: 10px 8px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  border-radius: var(--radius-sm);
+  transition: all var(--transition-fast);
+}
+
+.mode-btn.active {
+  background: var(--bg-card);
+  color: var(--neon-cyan);
+  border: 1px solid var(--border-cyan);
+}
+
+/* Payment Methods */
+.payment-methods {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pm-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--text-muted);
+}
+
+.pm-option {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  transition: all var(--transition-fast);
+  text-align: left;
+  width: 100%;
+}
+
+.pm-option:hover {
+  border-color: var(--neon-cyan);
+  background: var(--bg-card-hover);
+}
+
+.pm-option.upi {
+  border-color: rgba(0, 240, 255, 0.2);
+  background: rgba(0, 240, 255, 0.05);
+}
+
+.pm-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pm-title {
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.pm-desc {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.pm-upi-option {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.btn-mark-paid {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 255, 102, 0.12);
+  border: 1px solid var(--border-green);
+  color: var(--neon-green);
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+
+/* Success Card */
+.success-card {
+  align-items: center;
+  text-align: center;
+  padding: 32px;
+  gap: 12px;
+}
+
+.success-icon {
+  color: var(--neon-green);
+  animation: pulse 0.5s ease;
+}
+
+@keyframes pulse {
+  0% { transform: scale(0.7); opacity: 0; }
+  50% { transform: scale(1.2); }
+  100% { transform: scale(1); opacity: 1; }
+}
