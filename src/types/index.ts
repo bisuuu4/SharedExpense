@@ -1,4 +1,4 @@
-export const ME_ID = 'me_user_id';
+export const ME_ID = 'ME';
 
 export enum BalanceStatus {
   YOU_OWE = 'YOU_OWE',

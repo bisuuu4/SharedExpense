@@ -259,7 +259,7 @@ export async function exportBackup(): Promise<BackupDto> {
 }
 
 export async function importBackup(backupJsonStr: string): Promise<void> {
-  let dto: BackupDto;
+  let dto: any;
   try {
     dto = JSON.parse(backupJsonStr);
   } catch (e) {
@@ -270,22 +270,77 @@ export async function importBackup(backupJsonStr: string): Promise<void> {
     throw new Error('Backup format invalid or corrupted.');
   }
 
+  const normalizePersonId = (id: string) => {
+    if (!id) return ME_ID;
+    return id === 'me_user_id' || id === 'ME' ? ME_ID : String(id);
+  };
+
+  const cleanPeople = dto.people.map((p: any) => ({
+    id: normalizePersonId(p.id),
+    name: String(p.name || 'Unknown'),
+    nickname: p.nickname ? String(p.nickname) : null,
+    colorHex: p.colorHex ? String(p.colorHex) : '#00F0FF',
+    upiId: p.upiId ? String(p.upiId) : null,
+    isArchived: Boolean(p.isArchived),
+    createdAt: Number(p.createdAt || Date.now())
+  }));
+
+  const cleanTransactions = dto.transactions.map((tx: any) => ({
+    id: String(tx.id),
+    payerId: normalizePersonId(tx.payerId),
+    receiverId: normalizePersonId(tx.receiverId),
+    amountPaise: Number(tx.amountPaise || 0),
+    description: String(tx.description || ''),
+    category: (typeof tx.category === 'string' ? tx.category : (tx.category?.name || 'OTHER')) as Category,
+    dateTimestamp: Number(tx.dateTimestamp || Date.now()),
+    type: (tx.type || 'EXPENSE') as TransactionType,
+    createdAt: Number(tx.createdAt || Date.now()),
+    groupId: tx.groupId ? String(tx.groupId) : null
+  }));
+
+  const cleanSplitGroups = (dto.splitGroups || []).map((sg: any) => ({
+    id: String(sg.id),
+    payerId: normalizePersonId(sg.payerId),
+    totalAmountPaise: Number(sg.totalAmountPaise || 0),
+    description: String(sg.description || ''),
+    categoryName: String(sg.categoryName || (typeof sg.category === 'string' ? sg.category : sg.category?.name) || 'OTHER'),
+    dateTimestamp: Number(sg.dateTimestamp || Date.now()),
+    createdAt: Number(sg.createdAt || Date.now())
+  }));
+
+  const cleanSplitParticipants = (dto.splitParticipants || []).map((sp: any) => ({
+    id: String(sp.id),
+    groupId: String(sp.groupId),
+    personId: normalizePersonId(sp.personId),
+    totalSharePaise: Number(sp.totalSharePaise || 0)
+  }));
+
+  const cleanSplitLineItems = (dto.splitLineItems || []).map((li: any) => ({
+    id: String(li.id),
+    groupId: String(li.groupId),
+    personId: normalizePersonId(li.personId),
+    name: String(li.name || ''),
+    amountPaise: Number(li.amountPaise || 0)
+  }));
+
   // Safety backup before wipe
   const currentBackup = await exportBackup();
 
   try {
-    await db.transaction('rw', [db.people, db.transactions, db.splitGroups, db.splitParticipants, db.splitLineItems], async () => {
+    await db.transaction('rw', [db.people, db.transactions, db.splitGroups, db.splitParticipants, db.splitLineItems, db.settings], async () => {
       await db.people.clear();
       await db.transactions.clear();
       await db.splitGroups.clear();
       await db.splitParticipants.clear();
       await db.splitLineItems.clear();
 
-      await db.people.bulkAdd(dto.people);
-      if (dto.transactions.length > 0) await db.transactions.bulkAdd(dto.transactions);
-      if (dto.splitGroups && dto.splitGroups.length > 0) await db.splitGroups.bulkAdd(dto.splitGroups);
-      if (dto.splitParticipants && dto.splitParticipants.length > 0) await db.splitParticipants.bulkAdd(dto.splitParticipants);
-      if (dto.splitLineItems && dto.splitLineItems.length > 0) await db.splitLineItems.bulkAdd(dto.splitLineItems);
+      await db.people.bulkAdd(cleanPeople);
+      if (cleanTransactions.length > 0) await db.transactions.bulkAdd(cleanTransactions);
+      if (cleanSplitGroups.length > 0) await db.splitGroups.bulkAdd(cleanSplitGroups);
+      if (cleanSplitParticipants.length > 0) await db.splitParticipants.bulkAdd(cleanSplitParticipants);
+      if (cleanSplitLineItems.length > 0) await db.splitLineItems.bulkAdd(cleanSplitLineItems);
+
+      await db.settings.put({ key: 'has_seeded', value: true });
     });
 
     if (dto.profile?.name) {
