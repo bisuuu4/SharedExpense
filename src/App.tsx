@@ -69,6 +69,8 @@ export const App: React.FC = () => {
         <SettlementModal
           roommate={settleTargetPerson}
           onClose={() => setSettleTargetPerson(null)}
+          onNavigateSettings={() => handleSelectTab('settings')}
+          onNavigatePeople={() => handleSelectTab('people')}
         />
       )}
     </AppLayout>

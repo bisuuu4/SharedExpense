@@ -1,26 +1,38 @@
 import React, { useState, useMemo } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { QRCodeSVG } from 'qrcode.react';
+import { db } from '../../db/database';
 import { addTransaction } from '../../db/repositories';
 import { calculateRoommateBalance } from '../../domain/balanceEngine';
 import { rupeesToPaise, formatINR, paiseToRupees } from '../../domain/currencyUtils';
 import { BalanceStatus, Category, ME_ID, Person, TransactionType } from '../../types';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../../db/database';
-import { X, CheckCircle2, Banknote, Smartphone } from 'lucide-react';
+import { X, CheckCircle2, Banknote, Smartphone, QrCode, AlertCircle, Copy, Check } from 'lucide-react';
 import './SettlementModal.css';
 
 interface SettlementModalProps {
   roommate: Person;
   onClose: () => void;
+  onNavigateSettings?: () => void;
+  onNavigatePeople?: () => void;
 }
 
-export const SettlementModal: React.FC<SettlementModalProps> = ({ roommate, onClose }) => {
+export const SettlementModal: React.FC<SettlementModalProps> = ({
+  roommate,
+  onClose,
+  onNavigateSettings,
+  onNavigatePeople
+}) => {
   const transactions = useLiveQuery(() => db.transactions.toArray(), []);
+  const meUser = useLiveQuery(() => db.people.get(ME_ID), []);
 
   const [settleMode, setSettleMode] = useState<'FULL' | 'CUSTOM'>('FULL');
   const [customRupees, setCustomRupees] = useState<string>('');
+  const [showQR, setShowQR] = useState<boolean>(false);
+  const [copiedUPI, setCopiedUPI] = useState<boolean>(false);
+
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-  const [showSuccess, setShowSuccess] = useState(false);
+  const [showSuccess, setShowSuccess] = useState<boolean>(false);
 
   const balance = useMemo(() => {
     if (!transactions) return null;
@@ -29,8 +41,10 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({ roommate, onCl
 
   if (!transactions || !balance) return null;
 
-  const isIOwe = balance.status === BalanceStatus.YOU_OWE;
+  const isUserOwesRoommate = balance.status === BalanceStatus.YOU_OWE;
+  const isRoommateOwesUser = balance.status === BalanceStatus.OWES_YOU;
   const maxPaise = balance.absAmountPaise;
+  const maxRupees = paiseToRupees(maxPaise);
 
   if (maxPaise === 0) {
     return (
@@ -54,40 +68,64 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({ roommate, onCl
     );
   }
 
-  const settlePaise = settleMode === 'FULL' ? maxPaise : rupeesToPaise(customRupees);
+  // Active settlement amount in rupees & paise
+  const parsedCustom = parseFloat(customRupees);
+  const activeSettlementAmount = settleMode === 'FULL'
+    ? maxRupees
+    : (isNaN(parsedCustom) || parsedCustom < 0 ? 0 : parsedCustom);
+  const activeSettlementPaise = rupeesToPaise(activeSettlementAmount);
 
-  const handleOpenUPI = () => {
-    if (!roommate.upiId) return;
-    const amountStr = (settlePaise / 100).toFixed(2);
-    // PhonePe deep link format
-    const upiUrl = `upi://pay?pa=${encodeURIComponent(roommate.upiId)}&pn=${encodeURIComponent(roommate.name)}&am=${amountStr}&cu=INR`;
-    window.open(upiUrl, '_blank');
+  // Target UPI ID & Name construction
+  const targetUpiId = isRoommateOwesUser
+    ? (meUser?.upiId || '')
+    : (roommate.upiId || '');
+
+  const targetName = isRoommateOwesUser
+    ? (meUser?.nickname || meUser?.name || 'User')
+    : roommate.name;
+
+  // Construct dynamic UPI Payload String
+  // upi://pay?pa=TARGET_UPI_ID&pn=TARGET_NAME&am=ACTIVE_SETTLEMENT_AMOUNT&cu=INR
+  const upiPayload = targetUpiId
+    ? `upi://pay?pa=${encodeURIComponent(targetUpiId)}&pn=${encodeURIComponent(targetName)}&am=${activeSettlementAmount}&cu=INR`
+    : '';
+
+  const handleCopyUPI = () => {
+    if (!targetUpiId) return;
+    navigator.clipboard.writeText(targetUpiId);
+    setCopiedUPI(true);
+    setTimeout(() => setCopiedUPI(false), 2000);
+  };
+
+  const handleLaunchUPIApp = () => {
+    if (!upiPayload) return;
+    window.location.href = upiPayload;
   };
 
   const handleConfirmSettlement = async () => {
-    if (settlePaise <= 0) {
-      setErrorMsg('Enter a valid amount.');
+    if (activeSettlementAmount <= 0) {
+      setErrorMsg('Enter a valid settlement amount greater than 0.');
       return;
     }
-    if (settlePaise > maxPaise) {
-      setErrorMsg(`Cannot exceed balance of ${formatINR(maxPaise)}.`);
+    if (activeSettlementPaise > maxPaise) {
+      setErrorMsg(`Amount cannot exceed current balance of ${formatINR(maxPaise)}.`);
       return;
     }
 
     setIsSubmitting(true);
     setErrorMsg('');
     try {
-      if (isIOwe) {
-        // I owe roommate → settlement: ME paid roommate back
+      if (isUserOwesRoommate) {
+        // User owes roommate → ME pays roommate
         await addTransaction(
-          ME_ID, roommate.id, settlePaise,
+          ME_ID, roommate.id, activeSettlementPaise,
           `Settlement to ${roommate.name}`, Category.OTHER, Date.now(),
           TransactionType.SETTLEMENT
         );
       } else {
-        // Roommate owes ME → settlement: roommate paid me back
+        // Roommate owes user → roommate pays ME
         await addTransaction(
-          roommate.id, ME_ID, settlePaise,
+          roommate.id, ME_ID, activeSettlementPaise,
           `Settlement from ${roommate.name}`, Category.OTHER, Date.now(),
           TransactionType.SETTLEMENT
         );
@@ -104,9 +142,12 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({ roommate, onCl
     return (
       <div className="modal-overlay">
         <div className="settlement-card cozy-card success-card">
-          <CheckCircle2 size={48} className="success-icon" />
+          <CheckCircle2 size={52} className="success-icon" />
           <h3>Settlement Recorded!</h3>
-          <p>{formatINR(settlePaise)} marked as paid</p>
+          <p>{formatINR(activeSettlementPaise)} logged successfully</p>
+          <span className="remaining-text">
+            Remaining Debt: {formatINR(maxPaise - activeSettlementPaise)}
+          </span>
         </div>
       </div>
     );
@@ -122,68 +163,212 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({ roommate, onCl
 
         {errorMsg && <div className="error-banner">{errorMsg}</div>}
 
-        {/* Balance Summary */}
+        {/* Balance Summary Header */}
         <div className="settlement-summary">
           <div className="relationship-label">
-            {isIOwe ? (
+            {isUserOwesRoommate ? (
               <span className="owe-text">YOU OWE {roommate.name.toUpperCase()}</span>
             ) : (
               <span className="receive-text">{roommate.name.toUpperCase()} OWES YOU</span>
             )}
           </div>
           <div className="summary-amount num-mono">{formatINR(maxPaise)}</div>
+          <div className="active-amount-badge">
+            Settling Amount: <strong className="num-mono">{formatINR(activeSettlementPaise)}</strong>
+          </div>
         </div>
 
-        {/* Amount Selection */}
+        {/* Toggle Switch: Pay Full Amount vs Custom Amount */}
         <div className="amount-mode-toggle">
-          <button type="button" className={`mode-btn ${settleMode === 'FULL' ? 'active' : ''}`}
-            onClick={() => setSettleMode('FULL')}>
-            Pay Full {formatINR(maxPaise)}
+          <button
+            type="button"
+            className={`mode-btn ${settleMode === 'FULL' ? 'active' : ''}`}
+            onClick={() => {
+              setSettleMode('FULL');
+              setCustomRupees('');
+              setErrorMsg('');
+            }}
+          >
+            Pay Full ({formatINR(maxPaise)})
           </button>
-          <button type="button" className={`mode-btn ${settleMode === 'CUSTOM' ? 'active' : ''}`}
-            onClick={() => setSettleMode('CUSTOM')}>
+          <button
+            type="button"
+            className={`mode-btn ${settleMode === 'CUSTOM' ? 'active' : ''}`}
+            onClick={() => {
+              setSettleMode('CUSTOM');
+              setCustomRupees(maxRupees.toString());
+              setErrorMsg('');
+            }}
+          >
             Custom Amount
           </button>
         </div>
 
+        {/* Custom Amount Input Field */}
         {settleMode === 'CUSTOM' && (
-          <div className="form-group">
-            <label>Enter Amount (₹)</label>
-            <input type="number" step="0.01" placeholder={paiseToRupees(maxPaise).toString()}
-              value={customRupees} onChange={(e) => setCustomRupees(e.target.value)}
-              autoFocus className="num-mono" />
+          <div className="form-group custom-amount-group">
+            <label>Custom Settlement Amount (₹)</label>
+            <input
+              type="number"
+              step="0.01"
+              placeholder={`Max: ${maxRupees}`}
+              value={customRupees}
+              onChange={(e) => {
+                setCustomRupees(e.target.value);
+                setErrorMsg('');
+              }}
+              autoFocus
+              className="num-mono amount-input"
+            />
           </div>
         )}
 
-        {/* Payment Method Options */}
-        <div className="payment-methods">
-          <div className="pm-label">HOW ARE YOU PAYING?</div>
+        {/* MODAL UI OPTIONS FOR RECEIVING MONEY (Roommate Owes User) */}
+        {isRoommateOwesUser && (
+          <div className="settlement-actions-group">
+            <div className="pm-label">RECEIVE MONEY OPTIONS</div>
 
-          {/* Cash / Other → just mark as settled */}
-          <button className="pm-option" onClick={handleConfirmSettlement} disabled={isSubmitting}>
-            <Banknote size={20} />
-            <div className="pm-info">
-              <span className="pm-title">Cash / Other</span>
-              <span className="pm-desc">Mark {formatINR(settlePaise)} as paid directly</span>
-            </div>
-          </button>
+            {/* Action 1: Mark as Received (Cash/Offline) */}
+            <button
+              className="action-btn cash-btn"
+              onClick={handleConfirmSettlement}
+              disabled={isSubmitting || activeSettlementAmount <= 0}
+            >
+              <Banknote size={20} />
+              <div className="btn-text-col">
+                <span className="btn-main">Mark as Received (Cash/Offline)</span>
+                <span className="btn-sub">Deduct {formatINR(activeSettlementPaise)} from {roommate.name}'s debt</span>
+              </div>
+            </button>
 
-          {/* UPI / PhonePe */}
-          {roommate.upiId && isIOwe && (
-            <div className="pm-upi-option">
-              <button className="pm-option upi" onClick={handleOpenUPI}>
-                <Smartphone size={20} />
-                <div className="pm-info">
-                  <span className="pm-title">Pay via UPI (PhonePe / GPay)</span>
-                  <span className="pm-desc">Opens {roommate.upiId} with {formatINR(settlePaise)}</span>
+            {/* Action 2: Show QR Code */}
+            {!meUser?.upiId ? (
+              <div className="fallback-banner">
+                <AlertCircle size={18} className="fallback-icon" />
+                <div className="fallback-text">
+                  <span>Set your UPI ID in Settings to show QR Code.</span>
+                  {onNavigateSettings && (
+                    <button type="button" className="inline-link" onClick={() => { onClose(); onNavigateSettings(); }}>
+                      Go to Settings →
+                    </button>
+                  )}
                 </div>
-              </button>
-              <button className="btn-mark-paid" onClick={handleConfirmSettlement} disabled={isSubmitting}>
-                <CheckCircle2 size={14} /> I've paid — Mark as settled
-              </button>
-            </div>
-          )}
-        </div>
+              </div>
+            ) : (
+              <div className="qr-option-container">
+                <button
+                  type="button"
+                  className={`action-btn qr-toggle-btn ${showQR ? 'active' : ''}`}
+                  onClick={() => setShowQR(!showQR)}
+                >
+                  <QrCode size={20} />
+                  <div className="btn-text-col">
+                    <span className="btn-main">{showQR ? 'Hide QR Code' : 'Show QR Code'}</span>
+                    <span className="btn-sub">Generate dynamic QR for {formatINR(activeSettlementPaise)}</span>
+                  </div>
+                </button>
+
+                {showQR && (
+                  <div className="qr-code-box cozy-card">
+                    <div className="qr-header">
+                      <span className="qr-title">SCAN TO PAY ME</span>
+                      <span className="qr-target-upi num-mono">{meUser.upiId}</span>
+                    </div>
+
+                    <div className="qr-svg-wrapper">
+                      <QRCodeSVG
+                        value={upiPayload}
+                        size={210}
+                        bgColor="#ffffff"
+                        fgColor="#000000"
+                        level="M"
+                        includeMargin={true}
+                      />
+                    </div>
+
+                    <div className="qr-amount-caption">
+                      Scan with PhonePe, GPay, Paytm or any UPI App to pay <strong className="num-mono">{formatINR(activeSettlementPaise)}</strong>
+                    </div>
+
+                    <div className="qr-actions-row">
+                      <button type="button" className="btn-copy-upi" onClick={handleCopyUPI}>
+                        {copiedUPI ? <Check size={14} /> : <Copy size={14} />}
+                        {copiedUPI ? 'UPI ID Copied' : 'Copy UPI ID'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-mark-received-inline"
+                        onClick={handleConfirmSettlement}
+                        disabled={isSubmitting || activeSettlementAmount <= 0}
+                      >
+                        <CheckCircle2 size={14} /> Mark as Received
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* MODAL UI OPTIONS FOR PAYING MONEY (User Owes Roommate) */}
+        {isUserOwesRoommate && (
+          <div className="settlement-actions-group">
+            <div className="pm-label">PAY MONEY OPTIONS</div>
+
+            {/* Action 1: Mark as Paid (Cash/Offline) */}
+            <button
+              className="action-btn cash-btn"
+              onClick={handleConfirmSettlement}
+              disabled={isSubmitting || activeSettlementAmount <= 0}
+            >
+              <Banknote size={20} />
+              <div className="btn-text-col">
+                <span className="btn-main">Mark as Paid (Cash/Offline)</span>
+                <span className="btn-sub">Deduct {formatINR(activeSettlementPaise)} from your debt</span>
+              </div>
+            </button>
+
+            {/* Action 2: Pay via UPI App */}
+            {!roommate.upiId ? (
+              <div className="fallback-banner">
+                <AlertCircle size={18} className="fallback-icon" />
+                <div className="fallback-text">
+                  <span>Add Roommate UPI ID in People tab to pay directly.</span>
+                  {onNavigatePeople && (
+                    <button type="button" className="inline-link" onClick={() => { onClose(); onNavigatePeople(); }}>
+                      Go to People →
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="upi-app-pay-container">
+                <button
+                  type="button"
+                  className="action-btn upi-btn"
+                  onClick={handleLaunchUPIApp}
+                  disabled={activeSettlementAmount <= 0}
+                >
+                  <Smartphone size={20} />
+                  <div className="btn-text-col">
+                    <span className="btn-main">Pay {formatINR(activeSettlementPaise)} via UPI App</span>
+                    <span className="btn-sub">Opens GPay, PhonePe, Paytm prefilled for {roommate.upiId}</span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  className="btn-mark-settled-after-upi"
+                  onClick={handleConfirmSettlement}
+                  disabled={isSubmitting || activeSettlementAmount <= 0}
+                >
+                  <CheckCircle2 size={14} /> I've Paid — Mark as Settled
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="modal-actions">
           <button className="btn-secondary" onClick={onClose}>Cancel</button>
