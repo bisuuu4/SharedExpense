@@ -1,5 +1,6 @@
 import React from 'react';
 import { Home, History, Users, Settings, Plus } from 'lucide-react';
+import { APP_CONFIG } from '../../config/appConfig';
 import './AppLayout.css';
 
 interface AppLayoutProps {
@@ -15,15 +16,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   onOpenAddExpense,
   children
 }) => {
+  const logoInitials = APP_CONFIG.name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase() || 'CL';
+
   return (
     <div className="layout-container">
       {/* Desktop Sidebar */}
       <aside className="desktop-sidebar">
         <div className="brand-header">
-          <div className="brand-logo">CL</div>
+          <div className="brand-logo">{logoInitials}</div>
           <div>
-            <h1 className="brand-title">CozyLedger</h1>
-            <p className="brand-subtitle">Shared Expense Ledger</p>
+            <h1 className="brand-title">{APP_CONFIG.name}</h1>
+            <p className="brand-subtitle">{APP_CONFIG.tagline}</p>
           </div>
         </div>
 

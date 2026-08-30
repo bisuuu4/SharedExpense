@@ -5,6 +5,7 @@ import { calculateGlobalBalanceSummary } from '../../domain/balanceEngine';
 import { formatINR } from '../../domain/currencyUtils';
 import { BalanceStatus, Person, ME_ID, TransactionType } from '../../types';
 import { ArrowUpRight, ArrowDownLeft, UserPlus, CreditCard, Sparkles } from 'lucide-react';
+import { APP_CONFIG } from '../../config/appConfig';
 import './HomeScreen.css';
 
 interface HomeScreenProps {
@@ -65,7 +66,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
         <div className="terminal-badge">
           <Sparkles size={14} />
-          <span>COZY LEDGER 2.0</span>
+          <span>{APP_CONFIG.name.toUpperCase()} {APP_CONFIG.version}</span>
         </div>
       </header>
 

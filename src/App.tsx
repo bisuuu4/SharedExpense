@@ -9,6 +9,7 @@ import { AddExpenseModal } from './components/expense/AddExpenseModal';
 import { SettlementModal } from './components/settlement/SettlementModal';
 import { seedInitialDataIfNeeded } from './db/seed';
 import { Person } from './types';
+import { APP_CONFIG } from './config/appConfig';
 
 export const App: React.FC = () => {
   const [currentTab, setCurrentTab] = useState<'home' | 'history' | 'people' | 'settings'>('home');
@@ -18,6 +19,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     seedInitialDataIfNeeded();
+    document.title = `${APP_CONFIG.name} - ${APP_CONFIG.tagline}`;
   }, []);
 
   const handleSelectTab = (tab: 'home' | 'history' | 'people' | 'settings') => {

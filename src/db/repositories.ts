@@ -12,6 +12,7 @@ import {
   UserProfile,
   BackupDto
 } from '../types';
+import { APP_CONFIG } from '../config/appConfig';
 
 export async function getUserProfile(): Promise<UserProfile> {
   await ensureDefaultUser();
@@ -247,7 +248,7 @@ export async function exportBackup(): Promise<BackupDto> {
 
   return {
     backupVersion: 1,
-    appVersion: '2.0.0',
+    appVersion: APP_CONFIG.version,
     exportedAt: new Date().toISOString(),
     profile,
     people,

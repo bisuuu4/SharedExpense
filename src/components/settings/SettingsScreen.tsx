@@ -3,6 +3,7 @@ import { getUserProfile, updateUserProfile, exportBackup, importBackup, clearAll
 import { forceSeedData } from '../../db/seed';
 import { BackupDto } from '../../types';
 import { User, Download, Upload, Trash2, Sparkles, Check, AlertTriangle } from 'lucide-react';
+import { APP_CONFIG } from '../../config/appConfig';
 import './SettingsScreen.css';
 
 export const SettingsScreen: React.FC = () => {
@@ -41,9 +42,10 @@ export const SettingsScreen: React.FC = () => {
     const blob = new Blob([jsonStr], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
 
+    const safeName = APP_CONFIG.name.toLowerCase().replace(/\s+/g, '-');
     const a = document.createElement('a');
     a.href = url;
-    a.download = `cozyledger_backup_${new Date().toISOString().substring(0, 10)}.json`;
+    a.download = `${safeName}-backup_${new Date().toISOString().substring(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -230,7 +232,7 @@ export const SettingsScreen: React.FC = () => {
 
       {/* About Box */}
       <div className="about-footer">
-        <Sparkles size={14} /> CozyLedger 2.0 (SharedExpense) v2.0.0 — Offline-First PWA
+        <Sparkles size={14} /> {APP_CONFIG.name} v{APP_CONFIG.version} — {APP_CONFIG.tagline}
       </div>
 
       {/* Clear Confirmation Modal */}
