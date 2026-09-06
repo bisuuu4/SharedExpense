@@ -84,17 +84,18 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
     ? (meUser?.nickname || meUser?.name || 'User')
     : roommate.name;
 
-  // Construct dynamic UPI Payload String
-  // upi://pay?pa=TARGET_UPI_ID&pn=TARGET_NAME&am=ACTIVE_SETTLEMENT_AMOUNT&cu=INR
+  // Construct dynamic UPI Payload String with transaction reference (tr) and note (tn)
+  // upi://pay?pa=TARGET_UPI_ID&pn=TARGET_NAME&am=ACTIVE_SETTLEMENT_AMOUNT&cu=INR&tn=...&tr=TXN...
+  const txnRef = `TXN${Date.now()}`;
   const upiPayload = targetUpiId
-    ? `upi://pay?pa=${encodeURIComponent(targetUpiId)}&pn=${encodeURIComponent(targetName)}&am=${activeSettlementAmount}&cu=INR`
+    ? `upi://pay?pa=${encodeURIComponent(targetUpiId)}&pn=${encodeURIComponent(targetName)}&am=${activeSettlementAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Settlement via Cozy Ledger')}&tr=${txnRef}`
     : '';
 
   const handleCopyUPI = () => {
     if (!targetUpiId) return;
     navigator.clipboard.writeText(targetUpiId);
     setCopiedUPI(true);
-    setTimeout(() => setCopiedUPI(false), 2000);
+    setTimeout(() => setCopiedUPI(false), 3000);
   };
 
   const handleLaunchUPIApp = () => {
@@ -344,18 +345,39 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
               </div>
             ) : (
               <div className="upi-app-pay-container">
-                <button
-                  type="button"
-                  className="action-btn upi-btn"
-                  onClick={handleLaunchUPIApp}
-                  disabled={activeSettlementAmount <= 0}
-                >
-                  <Smartphone size={20} />
-                  <div className="btn-text-col">
-                    <span className="btn-main">Pay {formatINR(activeSettlementPaise)} via UPI App</span>
-                    <span className="btn-sub">Opens GPay, PhonePe, Paytm prefilled for {roommate.upiId}</span>
+                <div className="upi-buttons-grid">
+                  <button
+                    type="button"
+                    className="action-btn upi-btn"
+                    onClick={handleLaunchUPIApp}
+                    disabled={activeSettlementAmount <= 0}
+                  >
+                    <Smartphone size={20} />
+                    <div className="btn-text-col">
+                      <span className="btn-main">Pay {formatINR(activeSettlementPaise)} via UPI App</span>
+                      <span className="btn-sub">Opens GPay, PhonePe, Paytm prefilled for {roommate.upiId}</span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="action-btn copy-upi-btn"
+                    onClick={handleCopyUPI}
+                  >
+                    {copiedUPI ? <Check size={20} /> : <Copy size={20} />}
+                    <div className="btn-text-col">
+                      <span className="btn-main">{copiedUPI ? 'UPI ID Copied!' : 'Copy UPI ID'}</span>
+                      <span className="btn-sub">{roommate.upiId}</span>
+                    </div>
+                  </button>
+                </div>
+
+                {copiedUPI && (
+                  <div className="copy-toast-banner">
+                    <CheckCircle2 size={16} />
+                    <span>UPI ID copied! Open GPay or PhonePe to pay.</span>
                   </div>
-                </button>
+                )}
 
                 <button
                   type="button"
@@ -363,7 +385,7 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
                   onClick={handleConfirmSettlement}
                   disabled={isSubmitting || activeSettlementAmount <= 0}
                 >
-                  <CheckCircle2 size={14} /> I've Paid — Mark as Settled
+                  <CheckCircle2 size={14} /> I've Paid &bull; Mark as Settled
                 </button>
               </div>
             )}

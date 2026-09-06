@@ -51,9 +51,12 @@ export const HistoryScreen: React.FC = () => {
     return true;
   });
 
+  // Strict numerical timestamp sorting (descending: newest first)
+  const sortedFilteredTxs = [...filteredTxs].sort((a, b) => b.dateTimestamp - a.dateTimestamp);
+
   // Group by date string (e.g. 19 AUGUST 2026)
   const grouped: Record<string, Transaction[]> = {};
-  filteredTxs.forEach((tx) => {
+  sortedFilteredTxs.forEach((tx) => {
     const d = new Date(tx.dateTimestamp);
     const dateStr = d.toLocaleDateString('en-IN', {
       day: 'numeric',
@@ -126,6 +129,18 @@ export const HistoryScreen: React.FC = () => {
                   const isSplit = !!tx.groupId;
                   const isSettlement = tx.type === TransactionType.SETTLEMENT;
 
+                  // Financial standard color logic relative to 'You' (ME_ID):
+                  // Incoming funds to user (receiverId === ME_ID) => GREEN (pos)
+                  // Outgoing funds from user (payerId === ME_ID) => RED (neg)
+                  const isIncoming = tx.receiverId === ME_ID;
+                  const amountColorClass = isIncoming ? 'pos' : 'neg';
+
+                  const timeStr = new Date(tx.dateTimestamp).toLocaleTimeString('en-IN', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: true
+                  });
+
                   return (
                     <div
                       key={tx.id}
@@ -144,15 +159,19 @@ export const HistoryScreen: React.FC = () => {
                         </div>
                         <div className="tx-info">
                           <span className="tx-desc">{tx.description}</span>
-                          <span className="tx-flow">
-                            {payerName} → {receiverName}
-                          </span>
+                          <div className="tx-sub-flow">
+                            <span className="tx-flow">
+                              {payerName} &rarr; {receiverName}
+                            </span>
+                            <span className="tx-dot">&bull;</span>
+                            <span className="tx-time num-mono">{timeStr}</span>
+                          </div>
                         </div>
                       </div>
 
                       <div className="tx-right">
-                        <span className={`tx-amount num-mono ${tx.payerId === ME_ID ? 'pos' : 'neg'}`}>
-                          {formatINR(tx.amountPaise)}
+                        <span className={`tx-amount num-mono ${amountColorClass}`}>
+                          {isIncoming ? '+' : '-'}{formatINR(tx.amountPaise)}
                         </span>
                         {isSplit && <span className="split-badge">SPLIT BILL</span>}
                         {isSettlement && <span className="settlement-badge">SETTLEMENT</span>}
@@ -199,6 +218,19 @@ export const HistoryScreen: React.FC = () => {
               <div className="detail-row">
                 <span className="lbl">Receiver:</span>
                 <span className="val">{selectedTx.receiverId === ME_ID ? 'You' : peopleMap[selectedTx.receiverId]?.name}</span>
+              </div>
+              <div className="detail-row">
+                <span className="lbl">Date & Time:</span>
+                <span className="val num-mono">
+                  {new Date(selectedTx.dateTimestamp).toLocaleString('en-IN', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: true
+                  })}
+                </span>
               </div>
               <div className="detail-row">
                 <span className="lbl">Type:</span>

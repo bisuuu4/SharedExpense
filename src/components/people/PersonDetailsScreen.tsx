@@ -91,6 +91,14 @@ export const PersonDetailsScreen: React.FC<PersonDetailsScreenProps> = ({
                     const isSplit = !!tx.groupId;
                     const isSettlement = tx.type === TransactionType.SETTLEMENT;
                     const iMePaid = tx.payerId === ME_ID;
+                    const isIncoming = tx.receiverId === ME_ID;
+                    const amountColorClass = isIncoming ? 'pos' : 'neg';
+
+                    const timeStr = new Date(tx.dateTimestamp).toLocaleTimeString('en-IN', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      hour12: true
+                    });
 
                     return (
                       <div key={tx.id} className="tx-card cozy-card"
@@ -107,14 +115,18 @@ export const PersonDetailsScreen: React.FC<PersonDetailsScreenProps> = ({
                           </div>
                           <div className="tx-info">
                             <span className="tx-desc">{tx.description}</span>
-                            <span className="tx-flow">
-                              {iMePaid ? 'You' : person.name} → {iMePaid ? person.name : 'You'}
-                            </span>
+                            <div className="tx-sub-flow">
+                              <span className="tx-flow">
+                                {iMePaid ? 'You' : person.name} &rarr; {iMePaid ? person.name : 'You'}
+                              </span>
+                              <span className="tx-dot">&bull;</span>
+                              <span className="tx-time num-mono">{timeStr}</span>
+                            </div>
                           </div>
                         </div>
                         <div className="tx-right">
-                          <span className={`tx-amount num-mono ${iMePaid ? 'pos' : 'neg'}`}>
-                            {formatINR(tx.amountPaise)}
+                          <span className={`tx-amount num-mono ${amountColorClass}`}>
+                            {isIncoming ? '+' : '-'}{formatINR(tx.amountPaise)}
                           </span>
                           {isSplit && <span className="split-badge">SPLIT</span>}
                           {isSettlement && <span className="settlement-badge">SETTLED</span>}
@@ -148,7 +160,19 @@ export const PersonDetailsScreen: React.FC<PersonDetailsScreenProps> = ({
               <div className="detail-row"><span className="lbl">Paid by</span><span>{selectedTx.payerId === ME_ID ? 'You' : person.name}</span></div>
               <div className="detail-row"><span className="lbl">Paid for</span><span>{selectedTx.receiverId === ME_ID ? 'You' : person.name}</span></div>
               <div className="detail-row"><span className="lbl">Type</span><span>{selectedTx.type}</span></div>
-              <div className="detail-row"><span className="lbl">Date</span><span>{new Date(selectedTx.dateTimestamp).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span></div>
+              <div className="detail-row">
+                <span className="lbl">Date & Time</span>
+                <span className="num-mono">
+                  {new Date(selectedTx.dateTimestamp).toLocaleString('en-IN', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: true
+                  })}
+                </span>
+              </div>
             </div>
             <div className="modal-actions">
               <button className="btn-secondary" onClick={() => setSelectedTx(null)}>Close</button>

@@ -116,6 +116,26 @@
   color: var(--text-muted);
 }
 
+.tx-sub-flow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tx-dot {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  opacity: 0.5;
+}
+
+.tx-time {
+  font-size: 0.72rem;
+  color: var(--neon-cyan);
+  font-weight: 500;
+  opacity: 0.9;
+}
+
 .tx-right {
   display: flex;
   flex-direction: column;
