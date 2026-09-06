@@ -85,11 +85,12 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
     ? (meUser?.nickname || meUser?.name || 'User')
     : roommate.name;
 
-  // Construct dynamic UPI Payload String with transaction reference (tr) and note (tn)
-  // upi://pay?pa=TARGET_UPI_ID&pn=TARGET_NAME&am=ACTIVE_SETTLEMENT_AMOUNT&cu=INR&tn=...&tr=TXN...
-  const txnRef = `TXN${Date.now()}`;
+  // Construct dynamic UPI Payload String
+  // upi://pay?pa=TARGET_UPI_ID&pn=TARGET_NAME&am=ACTIVE_SETTLEMENT_AMOUNT&cu=INR&tn=...
+  // NOTE: UPI ID (pa) must NOT be encodeURIComponent'd — encoding @ to %40 breaks UPI app parsing.
+  // NOTE: tr (transaction reference) is omitted — it's for verified merchants and triggers P2P validation failures.
   const upiPayload = targetUpiId
-    ? `upi://pay?pa=${encodeURIComponent(targetUpiId)}&pn=${encodeURIComponent(targetName)}&am=${activeSettlementAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Settlement via Cozy Ledger')}&tr=${txnRef}`
+    ? `upi://pay?pa=${targetUpiId}&pn=${encodeURIComponent(targetName)}&am=${activeSettlementAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Settlement via Cozy Ledger')}`
     : '';
 
   const handleCopyUPI = () => {
