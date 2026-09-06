@@ -29,7 +29,7 @@ export function generateWhatsAppReminderLink(
 ): string {
   const amountStr = formatINR(pendingAmountPaise);
   const upiInfo = myUpiId ? ` You can pay via UPI to ${myUpiId}.` : '';
-  const message = `Hey ${roommateName}! 👋 Just a quick reminder from Cozy Ledger: your pending balance is ${amountStr}.${upiInfo} Thanks!`;
+  const message = `Oii ${roommateName}! pending balance ${amountStr}.${upiInfo} `;
   const encodedText = encodeURIComponent(message);
 
   const sanitizedPhone = sanitizePhoneNumber(phoneNumber);
