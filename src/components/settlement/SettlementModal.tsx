@@ -102,7 +102,21 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
 
   const handleLaunchUPIApp = () => {
     if (!upiPayload) return;
-    window.location.href = upiPayload;
+    // On Android Chrome, use intent:// scheme to launch UPI apps through the proper
+    // Android Intent pipeline instead of raw upi:// navigation (which gets classified
+    // as "Gallery QR" by PhonePe/GPay and applies restrictive payment limits).
+    const isAndroid = /android/i.test(navigator.userAgent);
+    const launchUrl = isAndroid
+      ? `intent://pay?pa=${targetUpiId}&pn=${encodeURIComponent(targetName)}&am=${activeSettlementAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Settlement via Cozy Ledger')}#Intent;scheme=upi;action=android.intent.action.VIEW;end`
+      : upiPayload;
+    
+    // Use anchor click instead of window.location.href for better intent handling
+    const link = document.createElement('a');
+    link.href = launchUrl;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   const handleConfirmSettlement = async () => {
