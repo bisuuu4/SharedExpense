@@ -3,8 +3,9 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
 import { calculateGlobalBalanceSummary } from '../../domain/balanceEngine';
 import { formatINR } from '../../domain/currencyUtils';
+import { generateWhatsAppReminderLink } from '../../domain/whatsappUtils';
 import { BalanceStatus, Person, ME_ID, TransactionType } from '../../types';
-import { ArrowUpRight, ArrowDownLeft, UserPlus, CreditCard, Sparkles } from 'lucide-react';
+import { ArrowUpRight, ArrowDownLeft, UserPlus, CreditCard, Sparkles, MessageCircle } from 'lucide-react';
 import { APP_CONFIG } from '../../config/appConfig';
 import './HomeScreen.css';
 
@@ -157,13 +158,31 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     {formatINR(rb.absAmountPaise)}
                   </span>
                   {rb.status !== BalanceStatus.SETTLED && (
-                    <button
-                      className="settle-btn"
-                      onClick={() => onOpenSettle(rb.roommate)}
-                    >
-                      <CreditCard size={13} />
-                      <span>SETTLE</span>
-                    </button>
+                    <div className="rm-actions">
+                      <button
+                        className="settle-btn"
+                        onClick={() => onOpenSettle(rb.roommate)}
+                      >
+                        <CreditCard size={13} />
+                        <span>SETTLE</span>
+                      </button>
+                      {rb.status === BalanceStatus.OWES_YOU && (
+                        <a
+                          href={generateWhatsAppReminderLink(
+                            rb.roommate.name,
+                            rb.roommate.phoneNumber,
+                            rb.absAmountPaise,
+                            me?.upiId
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="wa-icon-btn"
+                          title="Send WhatsApp Payment Reminder"
+                        >
+                          <MessageCircle size={13} />
+                        </a>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>

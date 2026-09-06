@@ -84,6 +84,14 @@
   color: var(--text-primary);
 }
 
+.pd-balance-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
 .pd-settle-btn {
   display: flex;
   align-items: center;
@@ -95,6 +103,26 @@
   font-weight: 700;
   font-size: 0.85rem;
   transition: transform var(--transition-fast);
+}
+
+.pd-wa-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 18px;
+  border-radius: var(--radius-md);
+  background: rgba(37, 211, 102, 0.15);
+  border: 1px solid rgba(37, 211, 102, 0.4);
+  color: #25D366;
+  font-weight: 700;
+  font-size: 0.85rem;
+  text-decoration: none;
+  transition: all var(--transition-fast);
+}
+
+.pd-wa-btn:hover {
+  background: #25D366;
+  color: #000000;
 }
 
 .pd-settle-btn:hover {

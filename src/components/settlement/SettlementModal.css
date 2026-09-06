@@ -345,6 +345,17 @@
   animation: fadeIn 0.2s ease-in-out;
 }
 
+.wa-remind-btn {
+  background: rgba(37, 211, 102, 0.12);
+  border: 1px solid rgba(37, 211, 102, 0.4);
+  color: #25D366;
+  text-decoration: none;
+}
+
+.wa-remind-btn:hover {
+  background: rgba(37, 211, 102, 0.22);
+}
+
 .btn-mark-settled-after-upi {
   display: flex;
   align-items: center;

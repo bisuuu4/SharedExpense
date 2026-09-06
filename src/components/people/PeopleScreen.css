@@ -98,9 +98,25 @@
   color: var(--text-muted);
 }
 
+.p-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .p-upi {
   font-size: 0.75rem;
   color: var(--neon-cyan);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+}
+
+.p-phone {
+  font-size: 0.75rem;
+  color: var(--neon-green);
   display: flex;
   align-items: center;
   gap: 4px;

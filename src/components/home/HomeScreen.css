@@ -288,6 +288,12 @@
   color: var(--text-muted);
 }
 
+.rm-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .settle-btn {
   display: flex;
   align-items: center;
@@ -306,6 +312,25 @@
 .settle-btn:hover {
   background: var(--neon-cyan);
   color: var(--text-inverse);
+}
+
+.wa-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  background: rgba(37, 211, 102, 0.15);
+  border: 1px solid rgba(37, 211, 102, 0.4);
+  color: #25D366;
+  transition: all var(--transition-fast);
+  text-decoration: none;
+}
+
+.wa-icon-btn:hover {
+  background: #25D366;
+  color: #000000;
 }
 
 .empty-card {

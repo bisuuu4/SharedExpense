@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
 import { addPerson, updatePerson, archivePerson } from '../../db/repositories';
 import { ME_ID, Person } from '../../types';
-import { UserPlus, Edit2, Archive, Check, X, QrCode } from 'lucide-react';
+import { UserPlus, Edit2, Archive, Check, X, QrCode, Phone } from 'lucide-react';
 import './PeopleScreen.css';
 
 const NEON_COLORS = ['#00F0FF', '#00FF66', '#FF007F', '#FFE600', '#9D00FF', '#FF6B00'];
@@ -22,6 +22,7 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({ onSelectPerson }) =>
   const [name, setName] = useState('');
   const [nickname, setNickname] = useState('');
   const [upiId, setUpiId] = useState('');
+  const [phone, setPhone] = useState('');
   const [colorHex, setColorHex] = useState(NEON_COLORS[0]);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -34,6 +35,7 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({ onSelectPerson }) =>
     setName('');
     setNickname('');
     setUpiId('');
+    setPhone('');
     setColorHex(NEON_COLORS[Math.floor(Math.random() * NEON_COLORS.length)]);
     setErrorMsg('');
     setEditingPerson(null);
@@ -45,6 +47,7 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({ onSelectPerson }) =>
     setName(p.name);
     setNickname(p.nickname || '');
     setUpiId(p.upiId || '');
+    setPhone(p.phoneNumber || '');
     setColorHex(p.colorHex || NEON_COLORS[0]);
     setErrorMsg('');
     setShowAddModal(true);
@@ -64,10 +67,11 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({ onSelectPerson }) =>
           name: name.trim(),
           nickname: nickname.trim() || null,
           upiId: upiId.trim() || null,
+          phoneNumber: phone.trim() || null,
           colorHex
         });
       } else {
-        await addPerson(name, nickname, colorHex, upiId);
+        await addPerson(name, nickname, colorHex, upiId, phone);
       }
       setShowAddModal(false);
     } catch (err) {
@@ -108,11 +112,16 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({ onSelectPerson }) =>
                     <span className="p-name">{p.name}</span>
                     {p.nickname && <span className="p-nick">({p.nickname})</span>}
                   </div>
-                  {p.upiId ? (
-                    <span className="p-upi"><QrCode size={12} /> {p.upiId}</span>
-                  ) : (
-                    <span className="p-no-upi">No UPI ID set</span>
-                  )}
+                  <div className="p-meta-row">
+                    {p.upiId ? (
+                      <span className="p-upi"><QrCode size={12} /> {p.upiId}</span>
+                    ) : (
+                      <span className="p-no-upi">No UPI ID set</span>
+                    )}
+                    {p.phoneNumber && (
+                      <span className="p-phone"><Phone size={12} /> {p.phoneNumber}</span>
+                    )}
+                  </div>
                 </div>
                 <div className="p-actions">
                   <button className="icon-action-btn" onClick={() => openEdit(p)} title="Edit">
@@ -190,6 +199,16 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({ onSelectPerson }) =>
                   placeholder="e.g. rahul@upi"
                   value={upiId}
                   onChange={(e) => setUpiId(e.target.value)}
+                />
+              </div>
+
+              <div className="form-group">
+                <label>WhatsApp Phone Number (Optional)</label>
+                <input
+                  type="tel"
+                  placeholder="e.g. 9876543210 (10 digits)"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                 />
               </div>
 

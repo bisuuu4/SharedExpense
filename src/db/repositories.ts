@@ -45,13 +45,14 @@ export async function getActiveRoommates(): Promise<Person[]> {
   return all.filter((p) => p.id !== ME_ID && !p.isArchived);
 }
 
-export async function addPerson(name: string, nickname?: string, colorHex?: string, upiId?: string): Promise<Person> {
+export async function addPerson(name: string, nickname?: string, colorHex?: string, upiId?: string, phoneNumber?: string): Promise<Person> {
   const newPerson: Person = {
     id: 'person_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
     name: name.trim(),
     nickname: nickname?.trim() || null,
     colorHex: colorHex || getRandomNeonColor(),
     upiId: upiId?.trim() || null,
+    phoneNumber: phoneNumber?.trim() || null,
     isArchived: false,
     createdAt: Date.now()
   };

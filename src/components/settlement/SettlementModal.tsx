@@ -5,8 +5,9 @@ import { db } from '../../db/database';
 import { addTransaction } from '../../db/repositories';
 import { calculateRoommateBalance } from '../../domain/balanceEngine';
 import { rupeesToPaise, formatINR, paiseToRupees } from '../../domain/currencyUtils';
+import { generateWhatsAppReminderLink } from '../../domain/whatsappUtils';
 import { BalanceStatus, Category, ME_ID, Person, TransactionType } from '../../types';
-import { X, CheckCircle2, Banknote, Smartphone, QrCode, AlertCircle, Copy, Check } from 'lucide-react';
+import { X, CheckCircle2, Banknote, Smartphone, QrCode, AlertCircle, Copy, Check, MessageCircle } from 'lucide-react';
 import './SettlementModal.css';
 
 interface SettlementModalProps {
@@ -309,6 +310,25 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
                 )}
               </div>
             )}
+
+            {/* Action 3: Remind on WhatsApp */}
+            <a
+              href={generateWhatsAppReminderLink(
+                roommate.name,
+                roommate.phoneNumber,
+                activeSettlementPaise,
+                meUser?.upiId
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="action-btn wa-remind-btn"
+            >
+              <MessageCircle size={20} />
+              <div className="btn-text-col">
+                <span className="btn-main">Remind {roommate.name} on WhatsApp</span>
+                <span className="btn-sub">Send prefilled payment reminder for {formatINR(activeSettlementPaise)}</span>
+              </div>
+            </a>
           </div>
         )}
 

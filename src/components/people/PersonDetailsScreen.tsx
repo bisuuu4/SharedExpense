@@ -3,9 +3,10 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
 import { calculateRoommateBalance } from '../../domain/balanceEngine';
 import { formatINR } from '../../domain/currencyUtils';
+import { generateWhatsAppReminderLink } from '../../domain/whatsappUtils';
 import { BalanceStatus, ME_ID, Person, Transaction, TransactionType } from '../../types';
 import { DigitalBillModal } from '../history/DigitalBillModal';
-import { ArrowLeft, CreditCard, ArrowUpRight, Receipt, X } from 'lucide-react';
+import { ArrowLeft, CreditCard, ArrowUpRight, Receipt, X, MessageCircle, Phone } from 'lucide-react';
 import './PersonDetailsScreen.css';
 
 interface PersonDetailsScreenProps {
@@ -19,6 +20,7 @@ export const PersonDetailsScreen: React.FC<PersonDetailsScreenProps> = ({
 }) => {
   const transactions = useLiveQuery(() => db.transactions.toArray(), []);
   const people = useLiveQuery(() => db.people.toArray(), []);
+  const meUser = useLiveQuery(() => db.people.get(ME_ID), []);
 
   const [selectedSplitGroupId, setSelectedSplitGroupId] = useState<string | null>(null);
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
@@ -26,6 +28,10 @@ export const PersonDetailsScreen: React.FC<PersonDetailsScreenProps> = ({
   if (!transactions || !people) return null;
 
   const balance = calculateRoommateBalance(person, transactions);
+  const isRoommateOwesUser = balance.status === BalanceStatus.OWES_YOU && balance.absAmountPaise > 0;
+  const whatsappLink = isRoommateOwesUser
+    ? generateWhatsAppReminderLink(person.name, person.phoneNumber, balance.absAmountPaise, meUser?.upiId)
+    : '';
 
   // Filter transactions involving this person and ME
   const personTxs = transactions
@@ -56,7 +62,10 @@ export const PersonDetailsScreen: React.FC<PersonDetailsScreenProps> = ({
         </div>
         <div className="pd-info">
           <h2>{person.name}</h2>
-          {person.upiId && <span className="pd-upi">{person.upiId}</span>}
+          <div className="pd-meta-row">
+            {person.upiId && <span className="pd-upi">{person.upiId}</span>}
+            {person.phoneNumber && <span className="pd-phone"><Phone size={12} /> {person.phoneNumber}</span>}
+          </div>
         </div>
       </div>
 
@@ -69,9 +78,22 @@ export const PersonDetailsScreen: React.FC<PersonDetailsScreenProps> = ({
         </div>
         <div className="pd-balance-amount num-mono">{formatINR(balance.absAmountPaise)}</div>
         {balance.absAmountPaise > 0 && (
-          <button className="pd-settle-btn" onClick={() => onOpenSettle(person)}>
-            <CreditCard size={16} /> Settle Up
-          </button>
+          <div className="pd-balance-actions">
+            <button className="pd-settle-btn" onClick={() => onOpenSettle(person)}>
+              <CreditCard size={16} /> Settle Up
+            </button>
+            {isRoommateOwesUser && (
+              <a
+                href={whatsappLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="pd-wa-btn"
+                title="Send WhatsApp Payment Reminder"
+              >
+                <MessageCircle size={16} /> Send WhatsApp Reminder
+              </a>
+            )}
+          </div>
         )}
       </div>
 
