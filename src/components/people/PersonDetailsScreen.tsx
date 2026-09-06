@@ -113,7 +113,9 @@ export const PersonDetailsScreen: React.FC<PersonDetailsScreenProps> = ({
                     const isSplit = !!tx.groupId;
                     const isSettlement = tx.type === TransactionType.SETTLEMENT;
                     const iMePaid = tx.payerId === ME_ID;
-                    const isIncoming = tx.receiverId === ME_ID;
+                    const isIncoming = isSettlement
+                      ? (tx.receiverId === ME_ID)
+                      : (tx.payerId === ME_ID);
                     const amountColorClass = isIncoming ? 'pos' : 'neg';
 
                     const timeStr = new Date(tx.dateTimestamp).toLocaleTimeString('en-IN', {

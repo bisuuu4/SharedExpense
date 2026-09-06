@@ -129,10 +129,13 @@ export const HistoryScreen: React.FC = () => {
                   const isSplit = !!tx.groupId;
                   const isSettlement = tx.type === TransactionType.SETTLEMENT;
 
-                  // Financial standard color logic relative to 'You' (ME_ID):
-                  // Incoming funds to user (receiverId === ME_ID) => GREEN (pos)
-                  // Outgoing funds from user (payerId === ME_ID) => RED (neg)
-                  const isIncoming = tx.receiverId === ME_ID;
+                  // Color logic relative to 'You' (ME_ID):
+                  // SETTLEMENT: receiverId === ME_ID means I received money → GREEN
+                  // EXPENSE: payerId === ME_ID means I paid, others owe me → GREEN
+                  //          receiverId === ME_ID means someone paid for me, I owe → RED
+                  const isIncoming = isSettlement
+                    ? (tx.receiverId === ME_ID)
+                    : (tx.payerId === ME_ID);
                   const amountColorClass = isIncoming ? 'pos' : 'neg';
 
                   const timeStr = new Date(tx.dateTimestamp).toLocaleTimeString('en-IN', {

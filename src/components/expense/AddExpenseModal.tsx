@@ -122,7 +122,11 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({ onClose }) => 
       return;
     }
 
-    const timestamp = new Date(dateStr).getTime() || Date.now();
+    // Combine the selected date with the current time so timestamps are accurate
+    // (using just dateStr gives UTC midnight = 05:30 AM IST, breaking time display and sorting)
+    const now = new Date();
+    const selectedDate = new Date(dateStr + 'T' + now.toTimeString().split(' ')[0]);
+    const timestamp = isNaN(selectedDate.getTime()) ? now.getTime() : selectedDate.getTime();
 
     setIsSubmitting(true);
     try {
