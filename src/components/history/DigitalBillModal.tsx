@@ -1,17 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { getSplitGroupWithDetails } from '../../db/repositories';
+import { getSplitGroupWithDetails, deleteExpense } from '../../db/repositories';
 import { db } from '../../db/database';
 import { formatINR } from '../../domain/currencyUtils';
-import { ME_ID, Person, SplitGroupWithDetails } from '../../types';
-import { X, Receipt, Calendar, User } from 'lucide-react';
+import { Category, EditExpenseData, ME_ID, Person, SplitGroupWithDetails } from '../../types';
+import { X, Receipt, Calendar, User, Pencil, Trash2 } from 'lucide-react';
 import './DigitalBillModal.css';
 
 interface DigitalBillModalProps {
   groupId: string;
   onClose: () => void;
+  onEdit?: (editData: EditExpenseData) => void;
+  onDeleteSuccess?: () => void;
 }
 
-export const DigitalBillModal: React.FC<DigitalBillModalProps> = ({ groupId, onClose }) => {
+export const DigitalBillModal: React.FC<DigitalBillModalProps> = ({ groupId, onClose, onEdit, onDeleteSuccess }) => {
   const [details, setDetails] = useState<SplitGroupWithDetails | null>(null);
   const [peopleMap, setPeopleMap] = useState<Record<string, Person>>({});
   const [loading, setLoading] = useState(true);
@@ -54,6 +56,46 @@ export const DigitalBillModal: React.FC<DigitalBillModalProps> = ({ groupId, onC
     month: 'long',
     year: 'numeric'
   });
+
+  const handleDelete = async () => {
+    if (window.confirm('Are you sure you want to delete this expense? This will recalculate all balances.')) {
+      await deleteExpense(groupId);
+      onClose();
+      if (onDeleteSuccess) {
+        onDeleteSuccess();
+      }
+    }
+  };
+
+  const handleEdit = () => {
+    if (!details || !onEdit) return;
+    const editData: EditExpenseData = {
+      expenseId: group.id,
+      payerId: group.payerId,
+      beneficiaryIds: participants.map((p) => p.personId),
+      totalAmountPaise: group.totalAmountPaise,
+      description: group.description,
+      category: group.categoryName as Category,
+      dateTimestamp: group.dateTimestamp,
+      splitType: lineItems.length > 0 ? 'CUSTOM' : 'EQUAL',
+      lineItemsMap: (() => {
+        const map: Record<string, Array<{ id?: string; name: string; amountPaise: number }>> = {};
+        participants.forEach((p) => {
+          const pItems = lineItems.filter((li) => li.personId === p.personId);
+          if (pItems.length > 0) {
+            map[p.personId] = pItems.map((item) => ({
+              id: item.id,
+              name: item.name,
+              amountPaise: item.amountPaise
+            }));
+          }
+        });
+        return map;
+      })()
+    };
+    onClose();
+    onEdit(editData);
+  };
 
   return (
     <div className="modal-overlay">
@@ -132,7 +174,19 @@ export const DigitalBillModal: React.FC<DigitalBillModalProps> = ({ groupId, onC
             </div>
           )}
         </div>
+
+        <div className="bill-actions-footer">
+          {onEdit && (
+            <button type="button" className="btn-edit-expense" onClick={handleEdit}>
+              <Pencil size={16} /> Edit Expense
+            </button>
+          )}
+          <button type="button" className="btn-delete-expense" onClick={handleDelete}>
+            <Trash2 size={16} /> Delete Expense
+          </button>
+        </div>
       </div>
     </div>
   );
 };
+

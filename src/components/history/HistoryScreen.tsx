@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
-import { deleteTransaction } from '../../db/repositories';
+import { deleteExpense } from '../../db/repositories';
 import { formatINR } from '../../domain/currencyUtils';
-import { ME_ID, Person, Transaction, TransactionType } from '../../types';
+import { EditExpenseData, ME_ID, Person, Transaction, TransactionType } from '../../types';
 import { DigitalBillModal } from './DigitalBillModal';
-import { Search, Trash2, ArrowUpRight, CreditCard, Receipt, X } from 'lucide-react';
+import { AddExpenseModal } from '../expense/AddExpenseModal';
+import { Toast } from '../common/Toast';
+import { Search, Trash2, Pencil, ArrowUpRight, CreditCard, Receipt, X } from 'lucide-react';
 import './HistoryScreen.css';
 
 export const HistoryScreen: React.FC = () => {
@@ -18,6 +20,8 @@ export const HistoryScreen: React.FC = () => {
   // Modals state
   const [selectedSplitGroupId, setSelectedSplitGroupId] = useState<string | null>(null);
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
+  const [editExpenseData, setEditExpenseData] = useState<EditExpenseData | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   if (!transactions || !people) {
     return <div className="loading-state">Loading history...</div>;
@@ -68,11 +72,27 @@ export const HistoryScreen: React.FC = () => {
     grouped[dateStr].push(tx);
   });
 
-  const handleDelete = async (txId: string) => {
-    if (window.confirm('Delete this transaction? If it belongs to a split expense, the entire split bill will be removed.')) {
-      await deleteTransaction(txId);
+  const handleDeleteExpense = async (txId: string) => {
+    if (window.confirm('Are you sure you want to delete this expense? This will recalculate all balances.')) {
+      await deleteExpense(txId);
       setSelectedTx(null);
+      setToastMsg('Expense deleted & balances updated');
     }
+  };
+
+  const handleStartEditSingleTx = (tx: Transaction) => {
+    const editData: EditExpenseData = {
+      expenseId: tx.id,
+      payerId: tx.payerId,
+      beneficiaryIds: [tx.receiverId],
+      totalAmountPaise: tx.amountPaise,
+      description: tx.description,
+      category: tx.category,
+      dateTimestamp: tx.dateTimestamp,
+      splitType: 'EQUAL'
+    };
+    setSelectedTx(null);
+    setEditExpenseData(editData);
   };
 
   return (
@@ -129,10 +149,6 @@ export const HistoryScreen: React.FC = () => {
                   const isSplit = !!tx.groupId;
                   const isSettlement = tx.type === TransactionType.SETTLEMENT;
 
-                  // Color logic relative to 'You' (ME_ID):
-                  // SETTLEMENT: receiverId === ME_ID means I received money → GREEN
-                  // EXPENSE: payerId === ME_ID means I paid, others owe me → GREEN
-                  //          receiverId === ME_ID means someone paid for me, I owe → RED
                   const isIncoming = isSettlement
                     ? (tx.receiverId === ME_ID)
                     : (tx.payerId === ME_ID);
@@ -193,7 +209,28 @@ export const HistoryScreen: React.FC = () => {
         <DigitalBillModal
           groupId={selectedSplitGroupId}
           onClose={() => setSelectedSplitGroupId(null)}
+          onEdit={(editData) => {
+            setSelectedSplitGroupId(null);
+            setEditExpenseData(editData);
+          }}
+          onDeleteSuccess={() => {
+            setToastMsg('Expense deleted & balances updated');
+          }}
         />
+      )}
+
+      {/* Edit Expense Modal */}
+      {editExpenseData && (
+        <AddExpenseModal
+          editData={editExpenseData}
+          onClose={() => setEditExpenseData(null)}
+          onSuccessToast={(msg) => setToastMsg(msg)}
+        />
+      )}
+
+      {/* Toast Notification */}
+      {toastMsg && (
+        <Toast message={toastMsg} onClose={() => setToastMsg(null)} />
       )}
 
       {/* Standard Transaction Detail Modal */}
@@ -242,12 +279,20 @@ export const HistoryScreen: React.FC = () => {
             </div>
 
             <div className="modal-actions">
-              <button className="btn-danger" onClick={() => handleDelete(selectedTx.id)}>
-                <Trash2 size={16} /> Delete
-              </button>
-              <button className="btn-secondary" onClick={() => setSelectedTx(null)}>
-                Close
-              </button>
+              {selectedTx.type === TransactionType.EXPENSE ? (
+                <>
+                  <button className="btn-secondary" onClick={() => handleStartEditSingleTx(selectedTx)}>
+                    <Pencil size={16} /> Edit Expense
+                  </button>
+                  <button className="btn-danger" onClick={() => handleDeleteExpense(selectedTx.id)}>
+                    <Trash2 size={16} /> Delete Expense
+                  </button>
+                </>
+              ) : (
+                <button className="btn-secondary" onClick={() => setSelectedTx(null)}>
+                  Close
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -255,3 +300,4 @@ export const HistoryScreen: React.FC = () => {
     </div>
   );
 };
+

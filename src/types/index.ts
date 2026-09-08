@@ -107,3 +107,28 @@ export interface BackupDto {
   splitParticipants: SplitParticipant[];
   splitLineItems: SplitLineItem[];
 }
+
+export interface ExpensePayload {
+  payerId: string;
+  beneficiaryIds: string[];
+  totalAmountPaise: number;
+  description: string;
+  category: Category;
+  dateTimestamp: number;
+  splitType?: 'EQUAL' | 'CUSTOM';
+  splitAmounts?: Record<string, number>;
+  lineItemsMap?: Record<string, Array<{ name: string; amountPaise: number }>>;
+}
+
+export interface EditExpenseData {
+  expenseId: string;
+  payerId: string;
+  beneficiaryIds: string[];
+  totalAmountPaise: number;
+  description: string;
+  category: Category;
+  dateTimestamp: number;
+  splitType?: 'EQUAL' | 'CUSTOM';
+  lineItemsMap?: Record<string, Array<{ id?: string; name: string; amountPaise: number }>>;
+}
+

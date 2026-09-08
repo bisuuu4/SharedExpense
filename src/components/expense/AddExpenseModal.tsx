@@ -1,29 +1,44 @@
 import React, { useState, useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
-import { addTransaction, addSplitTransactionsWithDetails } from '../../db/repositories';
+import { addTransaction, addSplitTransactionsWithDetails, updateExpense } from '../../db/repositories';
 import { calculateEqualSplit, validateCustomSplit } from '../../domain/splitEngine';
-import { rupeesToPaise, formatINR } from '../../domain/currencyUtils';
-import { Category, ME_ID } from '../../types';
+import { rupeesToPaise, formatINR, paiseToRupees } from '../../domain/currencyUtils';
+import { Category, EditExpenseData, ExpensePayload, ME_ID } from '../../types';
 import { X, Plus, Trash2, CheckCircle2, UserCheck } from 'lucide-react';
 import './AddExpenseModal.css';
 
 interface AddExpenseModalProps {
   onClose: () => void;
+  editData?: EditExpenseData | null;
+  onSuccessToast?: (msg: string) => void;
 }
 
-export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({ onClose }) => {
+export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({ onClose, editData, onSuccessToast }) => {
   const people = useLiveQuery(() => db.people.toArray(), []);
 
-  const [payerId, setPayerId] = useState<string>(ME_ID);
-  const [selectedBeneficiaries, setSelectedBeneficiaries] = useState<string[]>([]);
-  const [amountRupees, setAmountRupees] = useState<string>('');
-  const [description, setDescription] = useState<string>('');
-  const [category, setCategory] = useState<Category>(Category.FOOD);
-  const [dateStr, setDateStr] = useState<string>(new Date().toISOString().substring(0, 10));
+  const [payerId, setPayerId] = useState<string>(editData ? editData.payerId : ME_ID);
+  const [selectedBeneficiaries, setSelectedBeneficiaries] = useState<string[]>(editData ? editData.beneficiaryIds : []);
+  const [amountRupees, setAmountRupees] = useState<string>(editData ? paiseToRupees(editData.totalAmountPaise).toString() : '');
+  const [description, setDescription] = useState<string>(editData ? editData.description : '');
+  const [category, setCategory] = useState<Category>(editData ? editData.category : Category.FOOD);
+  const [dateStr, setDateStr] = useState<string>(
+    editData ? new Date(editData.dateTimestamp).toISOString().substring(0, 10) : new Date().toISOString().substring(0, 10)
+  );
 
-  const [splitType, setSplitType] = useState<'EQUAL' | 'CUSTOM'>('EQUAL');
-  const [lineItemsMap, setLineItemsMap] = useState<Record<string, Array<{ id: string; name: string; amountPaise: number }>>>({});
+  const [splitType, setSplitType] = useState<'EQUAL' | 'CUSTOM'>(editData?.splitType || 'EQUAL');
+  const [lineItemsMap, setLineItemsMap] = useState<Record<string, Array<{ id: string; name: string; amountPaise: number }>>>(() => {
+    if (!editData?.lineItemsMap) return {};
+    const map: Record<string, Array<{ id: string; name: string; amountPaise: number }>> = {};
+    Object.entries(editData.lineItemsMap).forEach(([pId, items]) => {
+      map[pId] = items.map((it) => ({
+        id: it.id || 'li_tmp_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+        name: it.name,
+        amountPaise: it.amountPaise
+      }));
+    });
+    return map;
+  });
 
   const [addItemPersonId, setAddItemPersonId] = useState<string | null>(null);
   const [newItemName, setNewItemName] = useState<string>('');
@@ -32,15 +47,15 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({ onClose }) => 
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  // Auto-select first active roommate on initial load if none selected
+  // Auto-select first active roommate on initial load if creating new expense and none selected
   useEffect(() => {
-    if (people && selectedBeneficiaries.length === 0) {
+    if (people && !editData && selectedBeneficiaries.length === 0) {
       const activeRoommates = people.filter((p) => !p.isArchived && p.id !== ME_ID);
       if (activeRoommates.length > 0) {
         setSelectedBeneficiaries([activeRoommates[0].id]);
       }
     }
-  }, [people]);
+  }, [people, editData]);
 
   if (!people) return null;
 
@@ -122,22 +137,14 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({ onClose }) => 
       return;
     }
 
-    // Combine the selected date with the current time so timestamps are accurate
-    // (using just dateStr gives UTC midnight = 05:30 AM IST, breaking time display and sorting)
     const now = new Date();
     const selectedDate = new Date(dateStr + 'T' + now.toTimeString().split(' ')[0]);
     const timestamp = isNaN(selectedDate.getTime()) ? now.getTime() : selectedDate.getTime();
 
     setIsSubmitting(true);
     try {
-      if (!isMultiPerson) {
-        const receiverId = selectedBeneficiaries[0];
-        if (payerId === receiverId) {
-          throw new Error('Payer and beneficiary cannot be the same person for a single expense.');
-        }
-        await addTransaction(payerId, receiverId, totalBillPaise, description, category, timestamp);
-      } else {
-        if (splitType === 'CUSTOM' && !customValidation.isValid) {
+      if (editData) {
+        if (splitType === 'CUSTOM' && isMultiPerson && !customValidation.isValid) {
           throw new Error(`Allocated total (${formatINR(customValidation.allocated)}) must equal bill total (${formatINR(totalBillPaise)}).`);
         }
 
@@ -146,10 +153,47 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({ onClose }) => 
           lineItemsPlain[pId] = items.map((i) => ({ name: i.name, amountPaise: i.amountPaise }));
         });
 
-        await addSplitTransactionsWithDetails(
-          payerId, selectedBeneficiaries, activeShares,
-          lineItemsPlain, totalBillPaise, description, category, timestamp
-        );
+        const payload: ExpensePayload = {
+          payerId,
+          beneficiaryIds: selectedBeneficiaries,
+          totalAmountPaise: totalBillPaise,
+          description: description.trim(),
+          category,
+          dateTimestamp: timestamp,
+          splitType,
+          splitAmounts: activeShares,
+          lineItemsMap: lineItemsPlain
+        };
+
+        await updateExpense(editData.expenseId, payload);
+        if (onSuccessToast) {
+          onSuccessToast('Expense updated & balances recalculated');
+        }
+      } else {
+        if (!isMultiPerson) {
+          const receiverId = selectedBeneficiaries[0];
+          if (payerId === receiverId) {
+            throw new Error('Payer and beneficiary cannot be the same person for a single expense.');
+          }
+          await addTransaction(payerId, receiverId, totalBillPaise, description, category, timestamp);
+        } else {
+          if (splitType === 'CUSTOM' && !customValidation.isValid) {
+            throw new Error(`Allocated total (${formatINR(customValidation.allocated)}) must equal bill total (${formatINR(totalBillPaise)}).`);
+          }
+
+          const lineItemsPlain: Record<string, Array<{ name: string; amountPaise: number }>> = {};
+          Object.entries(lineItemsMap).forEach(([pId, items]) => {
+            lineItemsPlain[pId] = items.map((i) => ({ name: i.name, amountPaise: i.amountPaise }));
+          });
+
+          await addSplitTransactionsWithDetails(
+            payerId, selectedBeneficiaries, activeShares,
+            lineItemsPlain, totalBillPaise, description, category, timestamp
+          );
+        }
+        if (onSuccessToast) {
+          onSuccessToast('Expense saved & balances updated');
+        }
       }
       onClose();
     } catch (err) {
@@ -162,7 +206,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({ onClose }) => 
     <div className="modal-overlay">
       <div className="add-expense-card cozy-card">
         <div className="modal-header">
-          <h3>Add Expense</h3>
+          <h3>{editData ? 'Edit Expense' : 'Add Expense'}</h3>
           <button type="button" onClick={onClose}><X size={20} /></button>
         </div>
 
@@ -326,7 +370,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({ onClose }) => 
               onClick={() => handleSave()}
               disabled={isSubmitting || (isMultiPerson && splitType === 'CUSTOM' && !customValidation.isValid)}
             >
-              {isSubmitting ? 'Saving...' : 'Save Expense'}
+              {isSubmitting ? 'Saving...' : editData ? 'Update Expense' : 'Save Expense'}
             </button>
           </div>
         </form>

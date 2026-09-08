@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
+import { deleteExpense } from '../../db/repositories';
 import { calculateRoommateBalance } from '../../domain/balanceEngine';
 import { formatINR } from '../../domain/currencyUtils';
 import { generateWhatsAppReminderLink } from '../../domain/whatsappUtils';
-import { BalanceStatus, ME_ID, Person, Transaction, TransactionType } from '../../types';
+import { BalanceStatus, EditExpenseData, ME_ID, Person, Transaction, TransactionType } from '../../types';
 import { DigitalBillModal } from '../history/DigitalBillModal';
-import { ArrowLeft, CreditCard, ArrowUpRight, Receipt, X, MessageCircle, Phone } from 'lucide-react';
+import { AddExpenseModal } from '../expense/AddExpenseModal';
+import { Toast } from '../common/Toast';
+import { ArrowLeft, CreditCard, ArrowUpRight, Receipt, X, MessageCircle, Phone, Pencil, Trash2 } from 'lucide-react';
 import './PersonDetailsScreen.css';
 
 interface PersonDetailsScreenProps {
@@ -24,6 +27,8 @@ export const PersonDetailsScreen: React.FC<PersonDetailsScreenProps> = ({
 
   const [selectedSplitGroupId, setSelectedSplitGroupId] = useState<string | null>(null);
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
+  const [editExpenseData, setEditExpenseData] = useState<EditExpenseData | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   if (!transactions || !people) return null;
 
@@ -167,7 +172,31 @@ export const PersonDetailsScreen: React.FC<PersonDetailsScreenProps> = ({
 
       {/* Digital Bill Modal */}
       {selectedSplitGroupId && (
-        <DigitalBillModal groupId={selectedSplitGroupId} onClose={() => setSelectedSplitGroupId(null)} />
+        <DigitalBillModal
+          groupId={selectedSplitGroupId}
+          onClose={() => setSelectedSplitGroupId(null)}
+          onEdit={(editData) => {
+            setSelectedSplitGroupId(null);
+            setEditExpenseData(editData);
+          }}
+          onDeleteSuccess={() => {
+            setToastMsg('Expense deleted & balances updated');
+          }}
+        />
+      )}
+
+      {/* Edit Expense Modal */}
+      {editExpenseData && (
+        <AddExpenseModal
+          editData={editExpenseData}
+          onClose={() => setEditExpenseData(null)}
+          onSuccessToast={(msg) => setToastMsg(msg)}
+        />
+      )}
+
+      {/* Toast Notification */}
+      {toastMsg && (
+        <Toast message={toastMsg} onClose={() => setToastMsg(null)} />
       )}
 
       {/* Transaction Detail Modal */}
@@ -199,7 +228,45 @@ export const PersonDetailsScreen: React.FC<PersonDetailsScreenProps> = ({
               </div>
             </div>
             <div className="modal-actions">
-              <button className="btn-secondary" onClick={() => setSelectedTx(null)}>Close</button>
+              {selectedTx.type === TransactionType.EXPENSE ? (
+                <>
+                  <button
+                    className="btn-secondary"
+                    onClick={() => {
+                      const editData: EditExpenseData = {
+                        expenseId: selectedTx.id,
+                        payerId: selectedTx.payerId,
+                        beneficiaryIds: [selectedTx.receiverId],
+                        totalAmountPaise: selectedTx.amountPaise,
+                        description: selectedTx.description,
+                        category: selectedTx.category,
+                        dateTimestamp: selectedTx.dateTimestamp,
+                        splitType: 'EQUAL'
+                      };
+                      setSelectedTx(null);
+                      setEditExpenseData(editData);
+                    }}
+                  >
+                    <Pencil size={16} /> Edit Expense
+                  </button>
+                  <button
+                    className="btn-danger"
+                    onClick={async () => {
+                      if (window.confirm('Are you sure you want to delete this expense? This will recalculate all balances.')) {
+                        await deleteExpense(selectedTx.id);
+                        setSelectedTx(null);
+                        setToastMsg('Expense deleted & balances updated');
+                      }
+                    }}
+                  >
+                    <Trash2 size={16} /> Delete Expense
+                  </button>
+                </>
+              ) : (
+                <button className="btn-secondary" onClick={() => setSelectedTx(null)}>
+                  Close
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -207,3 +274,4 @@ export const PersonDetailsScreen: React.FC<PersonDetailsScreenProps> = ({
     </div>
   );
 };
+

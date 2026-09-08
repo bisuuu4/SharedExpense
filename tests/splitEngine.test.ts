@@ -33,4 +33,19 @@ describe('Split Engine Unit Tests', () => {
     expect(val3.isValid).toBe(false);
     expect(val3.difference).toBe(-2000);
   });
+
+  it('splits ₹502 bill equally across 4 participants after 1 participant is removed', () => {
+    // ₹502 = 50200 paise split 4 ways -> 12550 paise (₹125.50) each
+    const participants = ['bisu', 'roomie1', 'roomie2', 'roomie3'];
+    const result = calculateEqualSplit(50200, participants);
+
+    expect(result.get('bisu')).toBe(12550);
+    expect(result.get('roomie1')).toBe(12550);
+    expect(result.get('roomie2')).toBe(12550);
+    expect(result.get('roomie3')).toBe(12550);
+
+    const total = Array.from(result.values()).reduce((a, b) => a + b, 0);
+    expect(total).toBe(50200);
+  });
 });
+

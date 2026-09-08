@@ -10,8 +10,10 @@ import {
   TransactionType,
   ME_ID,
   UserProfile,
-  BackupDto
+  BackupDto,
+  ExpensePayload
 } from '../types';
+import { calculateEqualSplit } from '../domain/splitEngine';
 import { APP_CONFIG } from '../config/appConfig';
 
 export async function getUserProfile(): Promise<UserProfile> {
@@ -221,22 +223,177 @@ export async function getSplitGroupWithDetails(groupId: string): Promise<SplitGr
   };
 }
 
-export async function deleteTransaction(txId: string): Promise<void> {
-  const tx = await db.transactions.get(txId);
-  if (!tx) return;
+export async function deleteExpense(expenseId: string): Promise<void> {
+  const tx = await db.transactions.get(expenseId);
+  const group = await db.splitGroups.get(expenseId);
 
-  if (tx.groupId) {
-    const groupId = tx.groupId;
-    await db.transaction('rw', [db.transactions, db.splitGroups, db.splitParticipants, db.splitLineItems], async () => {
+  const groupId = tx?.groupId || group?.id || null;
+
+  await db.transaction('rw', [db.transactions, db.splitGroups, db.splitParticipants, db.splitLineItems], async () => {
+    if (groupId) {
       await db.transactions.where('groupId').equals(groupId).delete();
       await db.splitGroups.delete(groupId);
       await db.splitParticipants.where('groupId').equals(groupId).delete();
       await db.splitLineItems.where('groupId').equals(groupId).delete();
-    });
-  } else {
-    await db.transactions.delete(txId);
-  }
+    } else if (tx) {
+      await db.transactions.delete(expenseId);
+    }
+  });
 }
+
+export async function deleteTransaction(txId: string): Promise<void> {
+  return deleteExpense(txId);
+}
+
+export async function updateExpense(expenseId: string, updatedData: ExpensePayload): Promise<void> {
+  const existingTx = await db.transactions.get(expenseId);
+  const existingGroup = await db.splitGroups.get(expenseId);
+  const existingGroupId = existingTx?.groupId || existingGroup?.id || null;
+
+  const isMultiPerson = updatedData.beneficiaryIds.length > 1;
+
+  if (updatedData.totalAmountPaise <= 0) {
+    throw new Error('Amount must be greater than zero.');
+  }
+  if (!updatedData.description.trim()) {
+    throw new Error('Description cannot be empty.');
+  }
+
+  await db.transaction('rw', [db.transactions, db.splitGroups, db.splitParticipants, db.splitLineItems], async () => {
+    // 1. Delete old records for this expense
+    if (existingGroupId) {
+      await db.transactions.where('groupId').equals(existingGroupId).delete();
+      await db.splitGroups.delete(existingGroupId);
+      await db.splitParticipants.where('groupId').equals(existingGroupId).delete();
+      await db.splitLineItems.where('groupId').equals(existingGroupId).delete();
+    } else if (existingTx) {
+      await db.transactions.delete(expenseId);
+    }
+
+    const now = Date.now();
+
+    if (!isMultiPerson) {
+      const receiverId = updatedData.beneficiaryIds[0];
+      if (updatedData.payerId === receiverId) {
+        throw new Error('Payer and beneficiary cannot be the same person.');
+      }
+      const newTx: Transaction = {
+        id: existingTx?.id || ('tx_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5)),
+        payerId: updatedData.payerId,
+        receiverId,
+        amountPaise: updatedData.totalAmountPaise,
+        description: updatedData.description.trim(),
+        category: updatedData.category,
+        dateTimestamp: updatedData.dateTimestamp,
+        type: TransactionType.EXPENSE,
+        createdAt: existingTx?.createdAt || now
+      };
+      await db.transactions.add(newTx);
+    } else {
+      let splitAmounts: Record<string, number> = {};
+      if (updatedData.splitAmounts && Object.keys(updatedData.splitAmounts).length > 0) {
+        splitAmounts = updatedData.splitAmounts;
+      } else {
+        const eqMap = calculateEqualSplit(updatedData.totalAmountPaise, updatedData.beneficiaryIds);
+        eqMap.forEach((amt, pId) => {
+          splitAmounts[pId] = amt;
+        });
+      }
+
+      const allocatedTotal = Object.values(splitAmounts).reduce((a, b) => a + b, 0);
+      if (allocatedTotal !== updatedData.totalAmountPaise) {
+        throw new Error(`Split total (${allocatedTotal}) does not match bill total (${updatedData.totalAmountPaise}).`);
+      }
+
+      const groupId = existingGroupId || ('split_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5));
+
+      const group: SplitGroup = {
+        id: groupId,
+        payerId: updatedData.payerId,
+        totalAmountPaise: updatedData.totalAmountPaise,
+        description: updatedData.description.trim(),
+        categoryName: updatedData.category,
+        dateTimestamp: updatedData.dateTimestamp,
+        createdAt: existingGroup?.createdAt || now
+      };
+
+      const participants: SplitParticipant[] = Object.entries(splitAmounts).map(([personId, totalSharePaise]) => ({
+        id: 'sp_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+        groupId,
+        personId,
+        totalSharePaise
+      }));
+
+      const lineItems: SplitLineItem[] = [];
+      if (updatedData.lineItemsMap) {
+        Object.entries(updatedData.lineItemsMap).forEach(([personId, items]) => {
+          items.forEach((item) => {
+            if (item.name.trim() && item.amountPaise > 0) {
+              lineItems.push({
+                id: 'li_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+                groupId,
+                personId,
+                name: item.name.trim(),
+                amountPaise: item.amountPaise
+              });
+            }
+          });
+        });
+      }
+
+      await db.splitGroups.add(group);
+      await db.splitParticipants.bulkAdd(participants);
+      if (lineItems.length > 0) {
+        await db.splitLineItems.bulkAdd(lineItems);
+      }
+
+      const txs: Transaction[] = [];
+      const payerId = updatedData.payerId;
+
+      if (payerId === ME_ID) {
+        for (const rId of updatedData.beneficiaryIds) {
+          if (rId === ME_ID) continue;
+          const share = splitAmounts[rId] || 0;
+          if (share <= 0) continue;
+
+          txs.push({
+            id: 'tx_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+            payerId: ME_ID,
+            receiverId: rId,
+            amountPaise: share,
+            description: updatedData.description.trim(),
+            category: updatedData.category,
+            dateTimestamp: updatedData.dateTimestamp,
+            type: TransactionType.EXPENSE,
+            createdAt: now,
+            groupId
+          });
+        }
+      } else {
+        const myShare = splitAmounts[ME_ID] || 0;
+        if (myShare > 0) {
+          txs.push({
+            id: 'tx_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+            payerId,
+            receiverId: ME_ID,
+            amountPaise: myShare,
+            description: updatedData.description.trim(),
+            category: updatedData.category,
+            dateTimestamp: updatedData.dateTimestamp,
+            type: TransactionType.EXPENSE,
+            createdAt: now,
+            groupId
+          });
+        }
+      }
+
+      if (txs.length > 0) {
+        await db.transactions.bulkAdd(txs);
+      }
+    }
+  });
+}
+
 
 export async function exportBackup(): Promise<BackupDto> {
   await ensureDefaultUser();
