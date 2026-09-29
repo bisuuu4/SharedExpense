@@ -11,7 +11,8 @@ import {
   ME_ID,
   UserProfile,
   BackupDto,
-  ExpensePayload
+  ExpensePayload,
+  FavoriteItem
 } from '../types';
 import { calculateEqualSplit } from '../domain/splitEngine';
 import { APP_CONFIG } from '../config/appConfig';
@@ -524,18 +525,63 @@ export async function importBackup(backupJsonStr: string): Promise<void> {
 }
 
 export async function clearAllData(): Promise<void> {
-  await db.transaction('rw', [db.people, db.transactions, db.splitGroups, db.splitParticipants, db.splitLineItems, db.settings], async () => {
+  await db.transaction('rw', [db.people, db.transactions, db.splitGroups, db.splitParticipants, db.splitLineItems, db.settings, db.favoriteItems], async () => {
     await db.people.clear();
     await db.transactions.clear();
     await db.splitGroups.clear();
     await db.splitParticipants.clear();
     await db.splitLineItems.clear();
+    await db.favoriteItems.clear();
     await db.settings.put({ key: 'has_seeded', value: true });
   });
   await ensureDefaultUser();
+  await seedDefaultFavoriteItems();
+}
+
+/* ==========================================================================
+   FAVORITE ITEMS CATALOG REPOSITORY
+   ========================================================================== */
+
+export async function getFavoriteItems(): Promise<FavoriteItem[]> {
+  return db.favoriteItems.orderBy('createdAt').toArray();
+}
+
+export async function addFavoriteItem(item: Omit<FavoriteItem, 'id' | 'createdAt'>): Promise<string> {
+  const id = 'fav_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
+  const newItem: FavoriteItem = {
+    ...item,
+    id,
+    createdAt: Date.now()
+  };
+  await db.favoriteItems.put(newItem);
+  return id;
+}
+
+export async function updateFavoriteItem(id: string, item: Partial<FavoriteItem>): Promise<void> {
+  await db.favoriteItems.update(id, item);
+}
+
+export async function deleteFavoriteItem(id: string): Promise<void> {
+  await db.favoriteItems.delete(id);
+}
+
+export async function seedDefaultFavoriteItems(): Promise<void> {
+  const count = await db.favoriteItems.count();
+  if (count === 0) {
+    const defaults: Array<Omit<FavoriteItem, 'id' | 'createdAt'>> = [
+      { name: 'Milk', defaultAmountPaise: 3300, category: Category.GROCERIES, defaultSplitType: 'EQUAL' },
+      { name: 'Water', defaultAmountPaise: 2000, category: Category.DRINKS, defaultSplitType: 'EQUAL' },
+      { name: 'Eggs', defaultAmountPaise: 6000, category: Category.FOOD, defaultSplitType: 'EQUAL' },
+      { name: 'Snacks', defaultAmountPaise: 5000, category: Category.FOOD, defaultSplitType: 'EQUAL' }
+    ];
+    for (const d of defaults) {
+      await addFavoriteItem(d);
+    }
+  }
 }
 
 function getRandomNeonColor(): string {
   const colors = ['#00F0FF', '#00FF66', '#FF007F', '#FFE600', '#9D00FF', '#FF6B00'];
   return colors[Math.floor(Math.random() * colors.length)];
 }
+

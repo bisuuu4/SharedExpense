@@ -5,6 +5,7 @@ import {
   SplitGroup,
   SplitParticipant,
   SplitLineItem,
+  FavoriteItem,
   ME_ID
 } from '../types';
 
@@ -20,6 +21,7 @@ export class CozyLedgerDatabase extends Dexie {
   splitParticipants!: Table<SplitParticipant, string>;
   splitLineItems!: Table<SplitLineItem, string>;
   settings!: Table<SystemSetting, string>;
+  favoriteItems!: Table<FavoriteItem, string>;
 
   constructor() {
     super('CozyLedgerDB');
@@ -29,7 +31,17 @@ export class CozyLedgerDatabase extends Dexie {
       splitGroups: 'id, payerId, dateTimestamp',
       splitParticipants: 'id, groupId, personId',
       splitLineItems: 'id, groupId, personId',
-      settings: 'key'
+      settings: 'key',
+      favoriteItems: 'id, name, category, createdAt'
+    });
+    this.version(2).stores({
+      people: 'id, name, isArchived, createdAt',
+      transactions: 'id, payerId, receiverId, dateTimestamp, type, groupId',
+      splitGroups: 'id, payerId, dateTimestamp',
+      splitParticipants: 'id, groupId, personId',
+      splitLineItems: 'id, groupId, personId',
+      settings: 'key',
+      favoriteItems: 'id, name, category, createdAt'
     });
   }
 }

@@ -264,3 +264,252 @@
   gap: 12px;
   margin-top: 10px;
 }
+
+/* Quick Cart Chips */
+.quick-cart-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--bg-dark);
+  border: 1px dashed var(--border-cyan);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+}
+
+.quick-cart-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--neon-cyan);
+  letter-spacing: 0.5px;
+}
+
+.cart-icon {
+  color: var(--neon-cyan);
+}
+
+.quick-cart-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.cart-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  color: var(--text-primary);
+  white-space: nowrap;
+  user-select: none;
+  transition: all 0.2s ease;
+}
+
+.cart-chip.active {
+  background: rgba(0, 240, 255, 0.12);
+  border-color: var(--neon-cyan);
+}
+
+.chip-name {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.chip-price {
+  color: var(--neon-cyan);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.stepper-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(0, 0, 0, 0.4);
+  border-radius: var(--radius-full);
+  padding: 2px 6px;
+  margin-left: 4px;
+}
+
+.step-btn {
+  background: transparent;
+  border: none;
+  color: var(--neon-cyan);
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+.step-count {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+}
+
+/* Math preview badge */
+.label-with-preview {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.math-preview-badge {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--neon-green);
+  font-family: var(--font-mono);
+  background: rgba(0, 255, 102, 0.12);
+  border: 1px solid var(--border-green);
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+}
+
+/* Custom Split Inputs & Lock styles */
+.cp-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--bg-dark);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 2px 8px;
+}
+
+.cp-share-input {
+  width: 80px;
+  background: transparent;
+  border: none;
+  color: var(--neon-cyan);
+  font-weight: 700;
+  font-size: 0.85rem;
+  text-align: right;
+}
+
+.cp-share-input:focus {
+  outline: none;
+}
+
+.custom-person-card.locked {
+  border-color: rgba(255, 184, 108, 0.4);
+  background: rgba(255, 184, 108, 0.05);
+}
+
+.lock-icon {
+  color: #ffb86c;
+}
+
+.unlock-icon {
+  color: var(--text-muted);
+}
+
+.btn-reset-split {
+  background: transparent;
+  border: none;
+  color: var(--neon-cyan);
+  font-size: 0.75rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.btn-reset-split:hover {
+  text-decoration: underline;
+}
+
+.flex-center {
+  display: flex;
+  align-items: center;
+}
+
+.gap-1 {
+  gap: 4px;
+}
+
+.mb-2 {
+  margin-bottom: 8px;
+}
+
+.text-xs {
+  font-size: 0.7rem;
+}
+
+/* Sub-modal Favorite Items Selector */
+.sub-modal-fav-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--bg-dark);
+  border: 1px dashed var(--border-cyan);
+  border-radius: var(--radius-md);
+  padding: 10px;
+  margin-top: 10px;
+}
+
+.sub-modal-fav-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--neon-cyan);
+  letter-spacing: 0.5px;
+}
+
+.sub-modal-fav-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sub-fav-chip {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  padding: 5px 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.sub-fav-chip:hover {
+  background: rgba(0, 240, 255, 0.15);
+  border-color: var(--neon-cyan);
+  color: var(--neon-cyan);
+}
+
+.sub-modal-divider {
+  display: flex;
+  align-items: center;
+  text-align: center;
+  margin: 6px 0;
+}
+
+.sub-modal-divider::before,
+.sub-modal-divider::after {
+  content: '';
+  flex: 1;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.sub-modal-divider span {
+  padding: 0 8px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  letter-spacing: 0.5px;
+}
+
+

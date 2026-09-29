@@ -1,9 +1,10 @@
-import { addPerson, addTransaction, updateUserProfile } from './repositories';
+import { addPerson, addTransaction, updateUserProfile, seedDefaultFavoriteItems } from './repositories';
 import { db, ensureDefaultUser } from './database';
 import { Category, ME_ID } from '../types';
 
 export async function seedInitialDataIfNeeded(): Promise<void> {
   await ensureDefaultUser();
+  await seedDefaultFavoriteItems();
   
   // Check if initial seed has already run or if user explicitly cleared data
   const hasSeededSetting = await db.settings.get('has_seeded');
@@ -38,6 +39,7 @@ export async function seedInitialDataIfNeeded(): Promise<void> {
 
 export async function forceSeedData(): Promise<void> {
   await updateUserProfile('Bisu', 'bisu@upi', '#00F0FF');
+  await seedDefaultFavoriteItems();
 
   const rahul = await addPerson('Rahul', 'Rahul', '#00F0FF', 'rahul@upi');
   const aman = await addPerson('Aman', 'Aman', '#00FF66', 'aman@upi');
@@ -57,3 +59,4 @@ export async function forceSeedData(): Promise<void> {
 
   await db.settings.put({ key: 'has_seeded', value: true });
 }
+

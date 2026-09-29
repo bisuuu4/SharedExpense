@@ -1,8 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { getUserProfile, updateUserProfile, exportBackup, importBackup, clearAllData } from '../../db/repositories';
+import { useLiveQuery } from 'dexie-react-hooks';
+import {
+  getUserProfile,
+  updateUserProfile,
+  exportBackup,
+  importBackup,
+  clearAllData,
+  getFavoriteItems,
+  addFavoriteItem,
+  updateFavoriteItem,
+  deleteFavoriteItem
+} from '../../db/repositories';
 import { forceSeedData } from '../../db/seed';
-import { BackupDto } from '../../types';
-import { User, Download, Upload, Trash2, Sparkles, Check, AlertTriangle } from 'lucide-react';
+import { BackupDto, Category, FavoriteItem } from '../../types';
+import { User, Download, Upload, Trash2, Sparkles, Check, AlertTriangle, ShoppingBag, Plus, Pencil, X } from 'lucide-react';
 import { APP_CONFIG } from '../../config/appConfig';
 import './SettingsScreen.css';
 
@@ -18,6 +29,14 @@ export const SettingsScreen: React.FC = () => {
 
   // Clear data confirmation modal
   const [showClearModal, setShowClearModal] = useState(false);
+
+  // Favorite Items state
+  const favoriteItems = useLiveQuery(() => getFavoriteItems(), []);
+  const [showItemModal, setShowItemModal] = useState(false);
+  const [editingItem, setEditingItem] = useState<FavoriteItem | null>(null);
+  const [itemName, setItemName] = useState('');
+  const [itemAmountRupees, setItemAmountRupees] = useState('');
+  const [itemCategory, setItemCategory] = useState<Category>(Category.GROCERIES);
 
   useEffect(() => {
     async function load() {
@@ -104,12 +123,59 @@ export const SettingsScreen: React.FC = () => {
     window.location.reload();
   };
 
+  // Favorite Items Handlers
+  const handleOpenAddItem = () => {
+    setEditingItem(null);
+    setItemName('');
+    setItemAmountRupees('');
+    setItemCategory(Category.GROCERIES);
+    setShowItemModal(true);
+  };
+
+  const handleOpenEditItem = (item: FavoriteItem) => {
+    setEditingItem(item);
+    setItemName(item.name);
+    setItemAmountRupees((item.defaultAmountPaise / 100).toString());
+    setItemCategory(item.category);
+    setShowItemModal(true);
+  };
+
+  const handleSaveFavoriteItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!itemName.trim()) return;
+    const amountRupees = parseFloat(itemAmountRupees) || 0;
+    const defaultAmountPaise = Math.round(amountRupees * 100);
+
+    if (editingItem) {
+      await updateFavoriteItem(editingItem.id, {
+        name: itemName.trim(),
+        defaultAmountPaise,
+        category: itemCategory
+      });
+    } else {
+      await addFavoriteItem({
+        name: itemName.trim(),
+        defaultAmountPaise,
+        category: itemCategory,
+        defaultSplitType: 'EQUAL'
+      });
+    }
+
+    setShowItemModal(false);
+  };
+
+  const handleDeleteFavoriteItem = async (id: string) => {
+    if (confirm('Delete this favorite item?')) {
+      await deleteFavoriteItem(id);
+    }
+  };
+
   return (
     <div className="settings-container">
       <div className="page-header">
         <div>
           <h2>Settings</h2>
-          <p className="page-sub">Configure user profile, backups and data</p>
+          <p className="page-sub">Configure user profile, catalog and data</p>
         </div>
       </div>
 
@@ -146,6 +212,47 @@ export const SettingsScreen: React.FC = () => {
             <button type="submit" className="btn-primary">Save Profile</button>
           </div>
         </form>
+      </section>
+
+      {/* Favorite Micro-Items Catalog */}
+      <section className="settings-section cozy-card">
+        <div className="section-title flex-between">
+          <div className="flex-title">
+            <ShoppingBag size={18} className="sec-icon" />
+            <h3>FAVORITE MICRO-ITEMS CATALOG</h3>
+          </div>
+          <button className="btn-primary btn-sm" onClick={handleOpenAddItem}>
+            <Plus size={14} /> Add Item
+          </button>
+        </div>
+
+        <p className="section-desc">
+          Quick micro-items (e.g. Milk, Water, Eggs) appear as 1-tap chips in the Add Expense screen.
+        </p>
+
+        <div className="favorite-items-grid">
+          {(favoriteItems || []).length === 0 ? (
+            <div className="empty-fav-msg">No favorite items saved yet.</div>
+          ) : (
+            favoriteItems?.map((item) => (
+              <div key={item.id} className="fav-item-card">
+                <div className="fav-item-info">
+                  <span className="fav-item-name">{item.name}</span>
+                  <span className="fav-item-price">₹{(item.defaultAmountPaise / 100).toFixed(2)}</span>
+                  <span className="fav-item-cat">{item.category}</span>
+                </div>
+                <div className="fav-item-actions">
+                  <button className="icon-btn-subtle" onClick={() => handleOpenEditItem(item)} title="Edit Item">
+                    <Pencil size={14} />
+                  </button>
+                  <button className="icon-btn-subtle danger" onClick={() => handleDeleteFavoriteItem(item.id)} title="Delete Item">
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
       </section>
 
       {/* Backup & Export Section */}
@@ -234,6 +341,67 @@ export const SettingsScreen: React.FC = () => {
       <div className="about-footer">
         <Sparkles size={14} /> {APP_CONFIG.name} v{APP_CONFIG.version} — {APP_CONFIG.tagline}
       </div>
+
+      {/* Favorite Item Add/Edit Modal */}
+      {showItemModal && (
+        <div className="modal-overlay">
+          <div className="modal-content cozy-card">
+            <div className="modal-header">
+              <h3>{editingItem ? 'Edit Favorite Item' : 'Add Favorite Micro-Item'}</h3>
+              <button className="icon-btn-subtle" onClick={() => setShowItemModal(false)}>
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleSaveFavoriteItem} className="modal-body-form">
+              <div className="form-group">
+                <label>Item Name</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Milk, Water, Eggs"
+                  value={itemName}
+                  onChange={(e) => setItemName(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label>Default Price (₹)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  placeholder="e.g. 33"
+                  value={itemAmountRupees}
+                  onChange={(e) => setItemAmountRupees(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label>Category</label>
+                <select
+                  value={itemCategory}
+                  onChange={(e) => setItemCategory(e.target.value as Category)}
+                >
+                  {Object.values(Category).map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="modal-actions">
+                <button type="button" className="btn-secondary" onClick={() => setShowItemModal(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn-primary">
+                  {editingItem ? 'Update Item' : 'Save Item'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Clear Confirmation Modal */}
       {showClearModal && (

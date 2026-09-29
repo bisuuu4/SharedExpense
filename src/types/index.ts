@@ -132,3 +132,13 @@ export interface EditExpenseData {
   lineItemsMap?: Record<string, Array<{ id?: string; name: string; amountPaise: number }>>;
 }
 
+export interface FavoriteItem {
+  id: string;
+  name: string;
+  defaultAmountPaise: number;
+  category: Category;
+  defaultSplitType?: 'EQUAL' | 'CUSTOM';
+  createdAt: number;
+}
+
+
