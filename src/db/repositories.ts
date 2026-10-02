@@ -12,9 +12,16 @@ import {
   UserProfile,
   BackupDto,
   ExpensePayload,
-  FavoriteItem
+  FavoriteItem,
+  Account,
+  AccountType,
+  AccountTransaction,
+  AccountTransactionType,
+  PassbookEntry
 } from '../types';
 import { calculateEqualSplit } from '../domain/splitEngine';
+import { calculateGlobalBalanceSummary } from '../domain/balanceEngine';
+import { GlobalBalanceSummary } from '../types';
 import { APP_CONFIG } from '../config/appConfig';
 
 export async function getUserProfile(): Promise<UserProfile> {
@@ -230,21 +237,41 @@ export async function deleteExpense(expenseId: string): Promise<void> {
 
   const groupId = tx?.groupId || group?.id || null;
 
-  await db.transaction('rw', [db.transactions, db.splitGroups, db.splitParticipants, db.splitLineItems], async () => {
+  await db.transaction('rw', [db.transactions, db.splitGroups, db.splitParticipants, db.splitLineItems, db.accountTransactions], async () => {
     if (groupId) {
       await db.transactions.where('groupId').equals(groupId).delete();
       await db.splitGroups.delete(groupId);
       await db.splitParticipants.where('groupId').equals(groupId).delete();
       await db.splitLineItems.where('groupId').equals(groupId).delete();
+      await db.accountTransactions.where('relatedExpenseId').equals(groupId).delete();
     } else if (tx) {
       await db.transactions.delete(expenseId);
     }
+    await db.accountTransactions.where('relatedExpenseId').equals(expenseId).delete();
   });
 }
 
 export async function deleteTransaction(txId: string): Promise<void> {
   return deleteExpense(txId);
 }
+
+export async function clearAllData(): Promise<void> {
+  await db.transaction('rw', [db.people, db.transactions, db.splitGroups, db.splitParticipants, db.splitLineItems, db.settings, db.favoriteItems, db.accounts, db.accountTransactions], async () => {
+    await db.people.clear();
+    await db.transactions.clear();
+    await db.splitGroups.clear();
+    await db.splitParticipants.clear();
+    await db.splitLineItems.clear();
+    await db.favoriteItems.clear();
+    await db.accounts.clear();
+    await db.accountTransactions.clear();
+    await db.settings.put({ key: 'has_seeded', value: true });
+  });
+  await ensureDefaultUser();
+  await seedDefaultFavoriteItems();
+  await seedDefaultAccounts();
+}
+
 
 export async function updateExpense(expenseId: string, updatedData: ExpensePayload): Promise<void> {
   const existingTx = await db.transactions.get(expenseId);
@@ -524,19 +551,6 @@ export async function importBackup(backupJsonStr: string): Promise<void> {
   }
 }
 
-export async function clearAllData(): Promise<void> {
-  await db.transaction('rw', [db.people, db.transactions, db.splitGroups, db.splitParticipants, db.splitLineItems, db.settings, db.favoriteItems], async () => {
-    await db.people.clear();
-    await db.transactions.clear();
-    await db.splitGroups.clear();
-    await db.splitParticipants.clear();
-    await db.splitLineItems.clear();
-    await db.favoriteItems.clear();
-    await db.settings.put({ key: 'has_seeded', value: true });
-  });
-  await ensureDefaultUser();
-  await seedDefaultFavoriteItems();
-}
 
 /* ==========================================================================
    FAVORITE ITEMS CATALOG REPOSITORY
@@ -584,4 +598,331 @@ function getRandomNeonColor(): string {
   const colors = ['#00F0FF', '#00FF66', '#FF007F', '#FFE600', '#9D00FF', '#FF6B00'];
   return colors[Math.floor(Math.random() * colors.length)];
 }
+
+/* ==========================================================================
+   CASHBOOK & BANK PASSBOOK REPOSITORY
+   ========================================================================== */
+
+export async function getAccounts(): Promise<Account[]> {
+  return db.accounts.filter((a) => !a.isArchived).toArray();
+}
+
+export async function getDefaultPrimaryAccount(): Promise<Account | null> {
+  const accounts = await getAccounts();
+  const primary = accounts.find((a) => a.isDefaultPrimary);
+  return primary || accounts[0] || null;
+}
+
+export async function addAccount(accountData: {
+  name: string;
+  type: AccountType;
+  colorHex?: string;
+  initialBalancePaise?: number;
+  isDefaultPrimary?: boolean;
+}): Promise<string> {
+  const id = 'acc_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
+  const safeInitialPaise = Math.round(accountData.initialBalancePaise || 0);
+
+  if (accountData.isDefaultPrimary) {
+    const all = await db.accounts.toArray();
+    for (const a of all) {
+      if (a.isDefaultPrimary) {
+        await db.accounts.update(a.id, { isDefaultPrimary: false });
+      }
+    }
+  }
+
+  const newAccount: Account = {
+    id,
+    name: accountData.name.trim(),
+    type: accountData.type,
+    colorHex: accountData.colorHex || '#00F0FF',
+    initialBalancePaise: safeInitialPaise,
+    isDefaultPrimary: Boolean(accountData.isDefaultPrimary),
+    isArchived: false,
+    createdAt: Date.now()
+  };
+
+  await db.accounts.put(newAccount);
+  return id;
+}
+
+export async function updateAccount(id: string, updates: Partial<Account>): Promise<void> {
+  if (updates.isDefaultPrimary) {
+    const all = await db.accounts.toArray();
+    for (const a of all) {
+      if (a.id !== id && a.isDefaultPrimary) {
+        await db.accounts.update(a.id, { isDefaultPrimary: false });
+      }
+    }
+  }
+  await db.accounts.update(id, updates);
+}
+
+export async function deleteAccount(id: string): Promise<void> {
+  await db.accounts.update(id, { isArchived: true, isDefaultPrimary: false });
+  const remaining = await db.accounts.filter((a) => !a.isArchived && a.id !== id).toArray();
+  if (remaining.length > 0 && !remaining.some((a) => a.isDefaultPrimary)) {
+    await db.accounts.update(remaining[0].id, { isDefaultPrimary: true });
+  }
+}
+
+export async function seedDefaultAccounts(): Promise<void> {
+  const count = await db.accounts.count();
+  if (count === 0) {
+    const defaultPrimary: Account = {
+      id: 'acc_primary_bank',
+      name: 'Primary Bank',
+      type: 'BANK',
+      colorHex: '#00F0FF',
+      initialBalancePaise: 0,
+      isDefaultPrimary: true,
+      isArchived: false,
+      createdAt: Date.now()
+    };
+    const defaultCash: Account = {
+      id: 'acc_cash_wallet',
+      name: 'Cash Wallet',
+      type: 'CASH',
+      colorHex: '#00FF66',
+      initialBalancePaise: 0,
+      isDefaultPrimary: false,
+      isArchived: false,
+      createdAt: Date.now() + 1
+    };
+    await db.accounts.bulkAdd([defaultPrimary, defaultCash]);
+  }
+}
+
+// ENFORCER #1: Double-Entry Account Transfer
+export async function transferBetweenAccounts(
+  sourceAccountId: string,
+  targetAccountId: string,
+  amountPaise: number,
+  description: string,
+  timestamp?: number
+): Promise<void> {
+  const now = Date.now();
+  const dateTimestamp = timestamp || now;
+  const safePaise = Math.round(amountPaise);
+
+  if (safePaise <= 0) throw new Error('Transfer amount must be greater than zero.');
+  if (sourceAccountId === targetAccountId) throw new Error('Source and target accounts must be different.');
+
+  const sourceAcc = await db.accounts.get(sourceAccountId);
+  const targetAcc = await db.accounts.get(targetAccountId);
+
+  if (!sourceAcc || !targetAcc) throw new Error('Invalid account selected.');
+
+  const pairId = 'tr_pair_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
+  const cleanNote = description.trim();
+
+  // Record A: TRANSFER_OUT from source
+  const recordA: AccountTransaction = {
+    id: 'at_tr_out_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+    accountId: sourceAccountId,
+    toAccountId: targetAccountId,
+    transferPairId: pairId,
+    amountPaise: safePaise,
+    type: AccountTransactionType.TRANSFER_OUT,
+    description: `Transfer to ${targetAcc.name}${cleanNote ? ': ' + cleanNote : ''}`,
+    category: Category.OTHER,
+    dateTimestamp,
+    createdAt: now
+  };
+
+  // Record B: TRANSFER_IN to target
+  const recordB: AccountTransaction = {
+    id: 'at_tr_in_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+    accountId: targetAccountId,
+    toAccountId: sourceAccountId,
+    transferPairId: pairId,
+    amountPaise: safePaise,
+    type: AccountTransactionType.TRANSFER_IN,
+    description: `Transfer from ${sourceAcc.name}${cleanNote ? ': ' + cleanNote : ''}`,
+    category: Category.OTHER,
+    dateTimestamp,
+    createdAt: now + 1
+  };
+
+  await db.transaction('rw', [db.accountTransactions], async () => {
+    await db.accountTransactions.bulkAdd([recordA, recordB]);
+  });
+}
+
+// Add Personal Income / Personal Expense
+export async function addPersonalAccountTransaction(
+  accountId: string,
+  amountPaise: number,
+  type: AccountTransactionType.EXPENSE_OUT | AccountTransactionType.INCOME_IN,
+  description: string,
+  category: Category,
+  timestamp?: number
+): Promise<void> {
+  const now = Date.now();
+  const dateTimestamp = timestamp || now;
+  const safePaise = Math.round(amountPaise);
+
+  if (safePaise <= 0) throw new Error('Amount must be greater than zero.');
+  const acc = await db.accounts.get(accountId);
+  if (!acc) throw new Error('Account not found.');
+
+  const tx: AccountTransaction = {
+    id: 'at_pers_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+    accountId,
+    amountPaise: safePaise,
+    type,
+    description: description.trim(),
+    category,
+    dateTimestamp,
+    createdAt: now
+  };
+
+  await db.accountTransactions.add(tx);
+}
+
+// ENFORCER #2: Contextual Dynamic Running Balance Calculation Engine
+export async function getPassbookEntries(filterAccountId?: string | 'ALL'): Promise<PassbookEntry[]> {
+  const activeAccounts = await getAccounts();
+  const accountMap = new Map<string, Account>();
+  activeAccounts.forEach((a) => accountMap.set(a.id, a));
+
+  let txs: AccountTransaction[] = [];
+  const isSingle = filterAccountId && filterAccountId !== 'ALL';
+
+  if (isSingle) {
+    txs = await db.accountTransactions.where('accountId').equals(filterAccountId).toArray();
+  } else {
+    const activeIds = new Set(activeAccounts.map((a) => a.id));
+    const allTxs = await db.accountTransactions.toArray();
+    txs = allTxs.filter((t) => activeIds.has(t.accountId));
+  }
+
+  // Sort chronological ASCENDING for calculation
+  txs.sort((a, b) => {
+    if (a.dateTimestamp !== b.dateTimestamp) return a.dateTimestamp - b.dateTimestamp;
+    return a.createdAt - b.createdAt;
+  });
+
+  // Calculate starting balance dynamically:
+  // Single Account -> starting balance = specific account's initialBalancePaise
+  // All Accounts -> starting balance = sum of all active accounts' initialBalancePaise
+  let runningBalance = 0;
+  if (isSingle) {
+    const acc = accountMap.get(filterAccountId);
+    runningBalance = acc?.initialBalancePaise || 0;
+  } else {
+    activeAccounts.forEach((a) => {
+      runningBalance += a.initialBalancePaise || 0;
+    });
+  }
+
+  const entries: PassbookEntry[] = txs.map((tx) => {
+    const isCredit = tx.type === AccountTransactionType.INCOME_IN || tx.type === AccountTransactionType.TRANSFER_IN;
+
+    if (isCredit) {
+      runningBalance += tx.amountPaise;
+    } else {
+      runningBalance -= tx.amountPaise;
+    }
+
+    const acc = accountMap.get(tx.accountId);
+
+    return {
+      ...tx,
+      runningBalancePaise: runningBalance,
+      accountName: acc?.name || 'Account',
+      accountColorHex: acc?.colorHex || '#00F0FF',
+      accountType: acc?.type || 'BANK'
+    };
+  });
+
+  // Return sorted DESCENDING (newest first) for UI display
+  return entries.reverse();
+}
+
+// Calculate Live Account Balances & Master Net Worth
+export async function getAccountBalances(): Promise<Array<{ account: Account; currentBalancePaise: number }>> {
+  const accounts = await getAccounts();
+  const allTxs = await db.accountTransactions.toArray();
+
+  return accounts.map((account) => {
+    const txs = allTxs.filter((t) => t.accountId === account.id);
+    let net = account.initialBalancePaise;
+
+    txs.forEach((tx) => {
+      if (tx.type === AccountTransactionType.INCOME_IN || tx.type === AccountTransactionType.TRANSFER_IN) {
+        net += tx.amountPaise;
+      } else {
+        net -= tx.amountPaise;
+      }
+    });
+
+    return {
+      account,
+      currentBalancePaise: net
+    };
+  });
+}
+
+// Record Flat Expense or Settlement in Passbook
+export async function recordAccountExpenseOut(
+  accountId: string,
+  amountPaise: number,
+  description: string,
+  category: Category,
+  dateTimestamp: number,
+  relatedExpenseId?: string
+): Promise<void> {
+  const safePaise = Math.round(amountPaise);
+  if (safePaise <= 0 || !accountId) return;
+
+  const at: AccountTransaction = {
+    id: 'at_exp_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+    accountId,
+    amountPaise: safePaise,
+    type: AccountTransactionType.EXPENSE_OUT,
+    description: description.trim(),
+    category,
+    dateTimestamp,
+    relatedExpenseId,
+    createdAt: Date.now()
+  };
+
+  await db.accountTransactions.add(at);
+}
+
+export async function recordAccountSettlement(
+  accountId: string,
+  amountPaise: number,
+  isIncoming: boolean,
+  description: string,
+  dateTimestamp: number,
+  relatedSettlementId?: string
+): Promise<void> {
+  const safePaise = Math.round(amountPaise);
+  if (safePaise <= 0 || !accountId) return;
+
+  const at: AccountTransaction = {
+    id: 'at_set_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+    accountId,
+    amountPaise: safePaise,
+    type: isIncoming ? AccountTransactionType.INCOME_IN : AccountTransactionType.SETTLEMENT_PAY,
+    description: description.trim(),
+    category: Category.OTHER,
+    dateTimestamp,
+    relatedSettlementId,
+    createdAt: Date.now()
+  };
+
+  await db.accountTransactions.add(at);
+}
+
+export async function getGlobalBalanceSummary(): Promise<GlobalBalanceSummary> {
+  const people = await db.people.toArray();
+  const txs = await db.transactions.toArray();
+  return calculateGlobalBalanceSummary(people, txs);
+}
+
+
 

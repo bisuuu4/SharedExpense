@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
-import { addTransaction, addSplitTransactionsWithDetails, updateExpense, getFavoriteItems } from '../../db/repositories';
+import { addTransaction, addSplitTransactionsWithDetails, updateExpense, getFavoriteItems, getAccounts, recordAccountExpenseOut } from '../../db/repositories';
 import { calculateEqualSplit, validateCustomSplit, autoBalanceCustomSplit } from '../../domain/splitEngine';
 import { rupeesToPaise, formatINR, paiseToRupees } from '../../domain/currencyUtils';
 import { evaluateMathExpression, containsMathOperator } from '../../utils/mathParser';
@@ -18,10 +18,20 @@ interface AddExpenseModalProps {
 export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({ onClose, editData, onSuccessToast }) => {
   const people = useLiveQuery(() => db.people.toArray(), []);
   const favoriteItems = useLiveQuery(() => getFavoriteItems(), []);
+  const accounts = useLiveQuery(() => getAccounts(), []);
 
   const [payerId, setPayerId] = useState<string>(editData ? editData.payerId : ME_ID);
+  const [selectedAccountId, setSelectedAccountId] = useState<string>('');
   const [selectedBeneficiaries, setSelectedBeneficiaries] = useState<string[]>(editData ? editData.beneficiaryIds : []);
   const [amountRupees, setAmountRupees] = useState<string>(editData ? paiseToRupees(editData.totalAmountPaise).toString() : '');
+
+  useEffect(() => {
+    if (accounts && accounts.length > 0 && !selectedAccountId) {
+      const primary = accounts.find((a) => a.isDefaultPrimary) || accounts[0];
+      setSelectedAccountId(primary.id);
+    }
+  }, [accounts]);
+
   const [description, setDescription] = useState<string>(editData ? editData.description : '');
   const [category, setCategory] = useState<Category>(editData ? editData.category : Category.FOOD);
   const [dateStr, setDateStr] = useState<string>(
@@ -343,7 +353,10 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({ onClose, editD
           if (payerId === receiverId) {
             throw new Error('Payer and beneficiary cannot be the same person for a single expense.');
           }
-          await addTransaction(payerId, receiverId, finalBillPaise, description, category, timestamp);
+          const tx = await addTransaction(payerId, receiverId, finalBillPaise, description, category, timestamp);
+          if (payerId === ME_ID && selectedAccountId) {
+            await recordAccountExpenseOut(selectedAccountId, finalBillPaise, description.trim(), category, timestamp, tx.id);
+          }
         } else {
           if (splitType === 'CUSTOM' && !customValidation.isValid) {
             throw new Error(`Allocated total (${formatINR(customValidation.allocated)}) must equal bill total (${formatINR(finalBillPaise)}).`);
@@ -354,11 +367,15 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({ onClose, editD
             lineItemsPlain[pId] = items.map((i) => ({ name: i.name, amountPaise: i.amountPaise }));
           });
 
-          await addSplitTransactionsWithDetails(
+          const splitTxs = await addSplitTransactionsWithDetails(
             payerId, selectedBeneficiaries, activeShares,
             lineItemsPlain, finalBillPaise, description, category, timestamp
           );
+          if (payerId === ME_ID && selectedAccountId && splitTxs.length > 0) {
+            await recordAccountExpenseOut(selectedAccountId, finalBillPaise, description.trim(), category, timestamp, splitTxs[0].groupId || undefined);
+          }
         }
+
         if (onSuccessToast) {
           onSuccessToast('Expense saved & balances updated');
         }
@@ -464,6 +481,23 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({ onClose, editD
               ))}
             </div>
           </div>
+
+          {payerId === ME_ID && accounts && accounts.length > 0 && (
+            <div className="form-group">
+              <label>PAID FROM ACCOUNT (CASHBOOK)</label>
+              <select
+                value={selectedAccountId}
+                onChange={(e) => setSelectedAccountId(e.target.value)}
+              >
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name} ({a.type}) {a.isDefaultPrimary ? '★ Primary' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
 
           {/* PAID FOR */}
           <div className="form-group">

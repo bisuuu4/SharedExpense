@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { QRCodeSVG } from 'qrcode.react';
 import { db } from '../../db/database';
-import { addTransaction } from '../../db/repositories';
+import { addTransaction, getAccounts, recordAccountSettlement } from '../../db/repositories';
 import { calculateRoommateBalance } from '../../domain/balanceEngine';
 import { rupeesToPaise, formatINR, paiseToRupees } from '../../domain/currencyUtils';
 import { generateWhatsAppReminderLink } from '../../domain/whatsappUtils';
@@ -25,6 +25,16 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
 }) => {
   const transactions = useLiveQuery(() => db.transactions.toArray(), []);
   const meUser = useLiveQuery(() => db.people.get(ME_ID), []);
+  const accounts = useLiveQuery(() => getAccounts(), []);
+
+  const [selectedAccountId, setSelectedAccountId] = useState<string>('');
+
+  React.useEffect(() => {
+    if (accounts && accounts.length > 0 && !selectedAccountId) {
+      const primary = accounts.find((a) => a.isDefaultPrimary) || accounts[0];
+      setSelectedAccountId(primary.id);
+    }
+  }, [accounts]);
 
   const [settleMode, setSettleMode] = useState<'FULL' | 'CUSTOM'>('FULL');
   const [customRupees, setCustomRupees] = useState<string>('');
@@ -132,20 +142,33 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
     setIsSubmitting(true);
     setErrorMsg('');
     try {
+      const now = Date.now();
       if (isUserOwesRoommate) {
         // User owes roommate → ME pays roommate
-        await addTransaction(
+        const tx = await addTransaction(
           ME_ID, roommate.id, activeSettlementPaise,
-          `Settlement to ${roommate.name}`, Category.OTHER, Date.now(),
+          `Settlement to ${roommate.name}`, Category.OTHER, now,
           TransactionType.SETTLEMENT
         );
+        if (selectedAccountId) {
+          await recordAccountSettlement(
+            selectedAccountId, activeSettlementPaise, false,
+            `Settlement to ${roommate.name}`, now, tx.id
+          );
+        }
       } else {
         // Roommate owes user → roommate pays ME
-        await addTransaction(
+        const tx = await addTransaction(
           roommate.id, ME_ID, activeSettlementPaise,
-          `Settlement from ${roommate.name}`, Category.OTHER, Date.now(),
+          `Settlement from ${roommate.name}`, Category.OTHER, now,
           TransactionType.SETTLEMENT
         );
+        if (selectedAccountId) {
+          await recordAccountSettlement(
+            selectedAccountId, activeSettlementPaise, true,
+            `Settlement from ${roommate.name}`, now, tx.id
+          );
+        }
       }
       setShowSuccess(true);
       setTimeout(() => onClose(), 1200);

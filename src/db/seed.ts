@@ -1,10 +1,11 @@
-import { addPerson, addTransaction, updateUserProfile, seedDefaultFavoriteItems } from './repositories';
+import { addPerson, addTransaction, updateUserProfile, seedDefaultFavoriteItems, seedDefaultAccounts } from './repositories';
 import { db, ensureDefaultUser } from './database';
 import { Category, ME_ID } from '../types';
 
 export async function seedInitialDataIfNeeded(): Promise<void> {
   await ensureDefaultUser();
   await seedDefaultFavoriteItems();
+  await seedDefaultAccounts();
   
   // Check if initial seed has already run or if user explicitly cleared data
   const hasSeededSetting = await db.settings.get('has_seeded');

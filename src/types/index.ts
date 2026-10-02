@@ -141,4 +141,52 @@ export interface FavoriteItem {
   createdAt: number;
 }
 
+/* ==========================================================================
+   CASHBOOK & PASSBOOK TYPES
+   ========================================================================== */
+
+export type AccountType = 'BANK' | 'CASH' | 'WALLET';
+
+export interface Account {
+  id: string;
+  name: string;
+  type: AccountType;
+  colorHex: string;
+  initialBalancePaise: number;
+  isDefaultPrimary: boolean;
+  isArchived: boolean;
+  createdAt: number;
+}
+
+export enum AccountTransactionType {
+  EXPENSE_OUT = 'EXPENSE_OUT',
+  INCOME_IN = 'INCOME_IN',
+  SETTLEMENT_PAY = 'SETTLEMENT_PAY',
+  TRANSFER_OUT = 'TRANSFER_OUT',
+  TRANSFER_IN = 'TRANSFER_IN'
+}
+
+export interface AccountTransaction {
+  id: string;
+  accountId: string;
+  toAccountId?: string | null;
+  transferPairId?: string | null;
+  amountPaise: number;
+  type: AccountTransactionType;
+  description: string;
+  category: Category;
+  dateTimestamp: number;
+  relatedExpenseId?: string | null;
+  relatedSettlementId?: string | null;
+  createdAt: number;
+}
+
+export interface PassbookEntry extends AccountTransaction {
+  runningBalancePaise: number;
+  accountName?: string;
+  accountColorHex?: string;
+  accountType?: AccountType;
+}
+
+
 
