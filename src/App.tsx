@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AppLayout } from './components/layout/AppLayout';
 import { HomeScreen } from './components/home/HomeScreen';
-import { CashbookScreen } from './components/cashbook/CashbookScreen';
 import { HistoryScreen } from './components/history/HistoryScreen';
 import { PeopleScreen } from './components/people/PeopleScreen';
 import { PersonDetailsScreen } from './components/people/PersonDetailsScreen';
@@ -13,7 +12,7 @@ import { Person } from './types';
 import { APP_CONFIG } from './config/appConfig';
 
 export const App: React.FC = () => {
-  const [currentTab, setCurrentTab] = useState<'home' | 'cashbook' | 'history' | 'people' | 'settings'>('home');
+  const [currentTab, setCurrentTab] = useState<'home' | 'history' | 'people' | 'settings'>('home');
   const [showAddExpense, setShowAddExpense] = useState(false);
   const [settleTargetPerson, setSettleTargetPerson] = useState<Person | null>(null);
   const [selectedPersonDetail, setSelectedPersonDetail] = useState<Person | null>(null);
@@ -23,7 +22,7 @@ export const App: React.FC = () => {
     document.title = `${APP_CONFIG.name} - ${APP_CONFIG.tagline}`;
   }, []);
 
-  const handleSelectTab = (tab: 'home' | 'cashbook' | 'history' | 'people' | 'settings') => {
+  const handleSelectTab = (tab: 'home' | 'history' | 'people' | 'settings') => {
     setSelectedPersonDetail(null);
     setCurrentTab(tab);
   };
@@ -49,8 +48,6 @@ export const App: React.FC = () => {
               onSelectPerson={(person) => setSelectedPersonDetail(person)}
             />
           )}
-
-          {currentTab === 'cashbook' && <CashbookScreen />}
 
           {currentTab === 'history' && <HistoryScreen />}
 

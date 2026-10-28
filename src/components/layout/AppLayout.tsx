@@ -1,11 +1,11 @@
 import React from 'react';
-import { Home, Landmark, History, Users, Settings, Plus } from 'lucide-react';
+import { Home, History, Users, Settings, Plus } from 'lucide-react';
 import { APP_CONFIG } from '../../config/appConfig';
 import './AppLayout.css';
 
 interface AppLayoutProps {
-  currentTab: 'home' | 'cashbook' | 'history' | 'people' | 'settings';
-  onSelectTab: (tab: 'home' | 'cashbook' | 'history' | 'people' | 'settings') => void;
+  currentTab: 'home' | 'history' | 'people' | 'settings';
+  onSelectTab: (tab: 'home' | 'history' | 'people' | 'settings') => void;
   onOpenAddExpense: () => void;
   children: React.ReactNode;
 }
@@ -37,14 +37,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           >
             <Home size={20} />
             <span>Home</span>
-          </button>
-
-          <button
-            className={`nav-item ${currentTab === 'cashbook' ? 'active' : ''}`}
-            onClick={() => onSelectTab('cashbook')}
-          >
-            <Landmark size={20} />
-            <span>Cashbook</span>
           </button>
 
           <button
@@ -96,14 +88,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         >
           <Home size={22} />
           <span>Home</span>
-        </button>
-
-        <button
-          className={`bottom-tab ${currentTab === 'cashbook' ? 'active' : ''}`}
-          onClick={() => onSelectTab('cashbook')}
-        >
-          <Landmark size={22} />
-          <span>Cashbook</span>
         </button>
 
         <button
