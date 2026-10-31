@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AppLayout } from './components/layout/AppLayout';
 import { HomeScreen } from './components/home/HomeScreen';
+import { PocketGuardScreen } from './components/pocketguard/PocketGuardScreen';
 import { HistoryScreen } from './components/history/HistoryScreen';
 import { PeopleScreen } from './components/people/PeopleScreen';
 import { PersonDetailsScreen } from './components/people/PersonDetailsScreen';
@@ -12,7 +13,7 @@ import { Person } from './types';
 import { APP_CONFIG } from './config/appConfig';
 
 export const App: React.FC = () => {
-  const [currentTab, setCurrentTab] = useState<'home' | 'history' | 'people' | 'settings'>('home');
+  const [currentTab, setCurrentTab] = useState<'home' | 'pocketguard' | 'history' | 'people' | 'settings'>('home');
   const [showAddExpense, setShowAddExpense] = useState(false);
   const [settleTargetPerson, setSettleTargetPerson] = useState<Person | null>(null);
   const [selectedPersonDetail, setSelectedPersonDetail] = useState<Person | null>(null);
@@ -22,7 +23,7 @@ export const App: React.FC = () => {
     document.title = `${APP_CONFIG.name} - ${APP_CONFIG.tagline}`;
   }, []);
 
-  const handleSelectTab = (tab: 'home' | 'history' | 'people' | 'settings') => {
+  const handleSelectTab = (tab: 'home' | 'pocketguard' | 'history' | 'people' | 'settings') => {
     setSelectedPersonDetail(null);
     setCurrentTab(tab);
   };
@@ -49,6 +50,8 @@ export const App: React.FC = () => {
             />
           )}
 
+          {currentTab === 'pocketguard' && <PocketGuardScreen />}
+
           {currentTab === 'history' && <HistoryScreen />}
 
           {currentTab === 'people' && (
@@ -60,6 +63,7 @@ export const App: React.FC = () => {
           {currentTab === 'settings' && <SettingsScreen />}
         </>
       )}
+
 
       {/* Add Expense Modal */}
       {showAddExpense && (

@@ -6,6 +6,10 @@ import {
   SplitParticipant,
   SplitLineItem,
   FavoriteItem,
+  Budget,
+  BudgetTopUp,
+  BudgetReservedExpense,
+  BudgetExpense,
   ME_ID
 } from '../types';
 
@@ -22,6 +26,10 @@ export class CozyLedgerDatabase extends Dexie {
   splitLineItems!: Table<SplitLineItem, string>;
   settings!: Table<SystemSetting, string>;
   favoriteItems!: Table<FavoriteItem, string>;
+  budgets!: Table<Budget, string>;
+  budgetTopUps!: Table<BudgetTopUp, string>;
+  budgetReservedExpenses!: Table<BudgetReservedExpense, string>;
+  budgetExpenses!: Table<BudgetExpense, string>;
 
   constructor() {
     super('CozyLedgerDB');
@@ -43,8 +51,22 @@ export class CozyLedgerDatabase extends Dexie {
       settings: 'key',
       favoriteItems: 'id, name, category, createdAt'
     });
+    this.version(3).stores({
+      people: 'id, name, isArchived, createdAt',
+      transactions: 'id, payerId, receiverId, dateTimestamp, type, groupId',
+      splitGroups: 'id, payerId, dateTimestamp',
+      splitParticipants: 'id, groupId, personId',
+      splitLineItems: 'id, groupId, personId',
+      settings: 'key',
+      favoriteItems: 'id, name, category, createdAt',
+      budgets: 'id, isActive, startDate, endDate, createdAt',
+      budgetTopUps: 'id, budgetId, dateTimestamp, createdAt',
+      budgetReservedExpenses: 'id, budgetId, isPaid, createdAt',
+      budgetExpenses: 'id, budgetId, dateTimestamp, category, createdAt'
+    });
   }
 }
+
 
 export const db = new CozyLedgerDatabase();
 

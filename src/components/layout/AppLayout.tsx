@@ -1,11 +1,11 @@
 import React from 'react';
-import { Home, History, Users, Settings, Plus } from 'lucide-react';
+import { Home, Shield, History, Users, Settings, Plus } from 'lucide-react';
 import { APP_CONFIG } from '../../config/appConfig';
 import './AppLayout.css';
 
 interface AppLayoutProps {
-  currentTab: 'home' | 'history' | 'people' | 'settings';
-  onSelectTab: (tab: 'home' | 'history' | 'people' | 'settings') => void;
+  currentTab: 'home' | 'pocketguard' | 'history' | 'people' | 'settings';
+  onSelectTab: (tab: 'home' | 'pocketguard' | 'history' | 'people' | 'settings') => void;
   onOpenAddExpense: () => void;
   children: React.ReactNode;
 }
@@ -37,6 +37,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           >
             <Home size={20} />
             <span>Home</span>
+          </button>
+
+          <button
+            className={`nav-item ${currentTab === 'pocketguard' ? 'active' : ''}`}
+            onClick={() => onSelectTab('pocketguard')}
+          >
+            <Shield size={20} />
+            <span>PocketGuard</span>
           </button>
 
           <button
@@ -86,15 +94,23 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           className={`bottom-tab ${currentTab === 'home' ? 'active' : ''}`}
           onClick={() => onSelectTab('home')}
         >
-          <Home size={22} />
+          <Home size={20} />
           <span>Home</span>
+        </button>
+
+        <button
+          className={`bottom-tab ${currentTab === 'pocketguard' ? 'active' : ''}`}
+          onClick={() => onSelectTab('pocketguard')}
+        >
+          <Shield size={20} />
+          <span>PocketGuard</span>
         </button>
 
         <button
           className={`bottom-tab ${currentTab === 'history' ? 'active' : ''}`}
           onClick={() => onSelectTab('history')}
         >
-          <History size={22} />
+          <History size={20} />
           <span>History</span>
         </button>
 
@@ -102,7 +118,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           className={`bottom-tab ${currentTab === 'people' ? 'active' : ''}`}
           onClick={() => onSelectTab('people')}
         >
-          <Users size={22} />
+          <Users size={20} />
           <span>People</span>
         </button>
 
@@ -110,10 +126,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           className={`bottom-tab ${currentTab === 'settings' ? 'active' : ''}`}
           onClick={() => onSelectTab('settings')}
         >
-          <Settings size={22} />
+          <Settings size={20} />
           <span>Settings</span>
         </button>
       </nav>
     </div>
   );
 };
+
