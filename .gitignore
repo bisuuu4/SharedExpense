@@ -2,6 +2,7 @@
 .autogit/
 autogit.ps1
 autogit
+.idea
 
 node_modules
 favicon.zip
