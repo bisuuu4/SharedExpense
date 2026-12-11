@@ -10,6 +10,48 @@
   gap: 14px;
 }
 
+.pd-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.pd-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  transition: all var(--transition-fast);
+  flex-shrink: 0;
+}
+
+.pd-clear-btn:hover {
+  border-color: var(--border-orange);
+  color: var(--neon-orange);
+  background: rgba(255, 85, 85, 0.08);
+}
+
+.tx-delete-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  transition: all var(--transition-fast);
+  margin-left: 4px;
+}
+
+.tx-delete-icon-btn:hover {
+  color: var(--neon-orange);
+  background: rgba(255, 85, 85, 0.12);
+}
+
 .pd-back-btn {
   padding: 8px;
   border-radius: var(--radius-sm);

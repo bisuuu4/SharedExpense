@@ -16,6 +16,7 @@ export const HistoryScreen: React.FC = () => {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPersonId, setSelectedPersonId] = useState<string>('ALL');
+  const [showCleared, setShowCleared] = useState<boolean>(false);
 
   // Modals state
   const [selectedSplitGroupId, setSelectedSplitGroupId] = useState<string | null>(null);
@@ -36,6 +37,19 @@ export const HistoryScreen: React.FC = () => {
 
   // Filter transactions
   const filteredTxs = transactions.filter((tx) => {
+    // Strictly hide invisible system balance anchors
+    if (tx.isSystemAnchor || tx.type === TransactionType.BALANCE_ANCHOR) {
+      return false;
+    }
+
+    // Hide cleared items unless showCleared toggle is enabled
+    if (!showCleared) {
+      const otherPersonId = tx.payerId === ME_ID ? tx.receiverId : tx.payerId;
+      if (tx.clearedForPersonIds?.includes(otherPersonId)) {
+        return false;
+      }
+    }
+
     // Person filter
     if (selectedPersonId !== 'ALL') {
       if (tx.payerId !== selectedPersonId && tx.receiverId !== selectedPersonId) {
@@ -131,6 +145,15 @@ export const HistoryScreen: React.FC = () => {
             <option key={p.id} value={p.id}>{p.name}</option>
           ))}
         </select>
+
+        <label className="show-cleared-toggle">
+          <input
+            type="checkbox"
+            checked={showCleared}
+            onChange={(e) => setShowCleared(e.target.checked)}
+          />
+          <span>Show cleared</span>
+        </label>
       </div>
 
       {/* Transactions Grouped List */}
@@ -148,6 +171,8 @@ export const HistoryScreen: React.FC = () => {
 
                   const isSplit = !!tx.groupId;
                   const isSettlement = tx.type === TransactionType.SETTLEMENT;
+                  const otherPersonId = tx.payerId === ME_ID ? tx.receiverId : tx.payerId;
+                  const isCleared = !!tx.clearedForPersonIds?.includes(otherPersonId);
 
                   const isIncoming = isSettlement
                     ? (tx.receiverId === ME_ID)
@@ -194,6 +219,7 @@ export const HistoryScreen: React.FC = () => {
                         </span>
                         {isSplit && <span className="split-badge">SPLIT BILL</span>}
                         {isSettlement && <span className="settlement-badge">SETTLEMENT</span>}
+                        {isCleared && <span className="cleared-badge">CLEARED</span>}
                       </div>
                     </div>
                   );

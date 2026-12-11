@@ -15,6 +15,7 @@ import {
   FavoriteItem
 } from '../types';
 import { calculateEqualSplit } from '../domain/splitEngine';
+import { calculateRoommateBalance } from '../domain/balanceEngine';
 import { APP_CONFIG } from '../config/appConfig';
 
 export async function getUserProfile(): Promise<UserProfile> {
@@ -455,7 +456,10 @@ export async function importBackup(backupJsonStr: string): Promise<void> {
     dateTimestamp: Number(tx.dateTimestamp || Date.now()),
     type: (tx.type || 'EXPENSE') as TransactionType,
     createdAt: Number(tx.createdAt || Date.now()),
-    groupId: tx.groupId ? String(tx.groupId) : null
+    groupId: tx.groupId ? String(tx.groupId) : null,
+    ...(Array.isArray(tx.clearedForPersonIds) ? { clearedForPersonIds: tx.clearedForPersonIds.map(String) } : {}),
+    ...(tx.isSystemAnchor ? { isSystemAnchor: true } : {}),
+    ...(tx.personId ? { personId: normalizePersonId(tx.personId) } : {})
   }));
 
   const cleanSplitGroups = (dto.splitGroups || []).map((sg: any) => ({
@@ -583,5 +587,254 @@ export async function seedDefaultFavoriteItems(): Promise<void> {
 function getRandomNeonColor(): string {
   const colors = ['#00F0FF', '#00FF66', '#FF007F', '#FFE600', '#9D00FF', '#FF6B00'];
   return colors[Math.floor(Math.random() * colors.length)];
+}
+
+/* ==========================================================================
+   SAFE HISTORY CLEANUP & BALANCE ANCHOR REPOSITORY
+   ========================================================================== */
+
+export interface ClearHistoryOptions {
+  personId: string;
+  startTimestamp?: number;
+  endTimestamp?: number;
+  clearExpenses?: boolean;
+  deleteSettlements?: boolean;
+}
+
+export interface ClearHistoryPreview {
+  expensesCount: number;
+  settlementsCount: number;
+  currentBalancePaise: number;
+}
+
+export interface ClearHistoryResult {
+  clearedExpensesCount: number;
+  deletedSettlementsCount: number;
+  garbageCollectedCount: number;
+  beforeBalancePaise: number;
+  afterBalancePaise: number;
+  driftPaise: number;
+  anchorCreated: boolean;
+}
+
+function isTxInPersonScope(
+  tx: Transaction,
+  personId: string,
+  startTimestamp?: number,
+  endTimestamp?: number
+): boolean {
+  if (tx.isSystemAnchor || tx.type === TransactionType.BALANCE_ANCHOR) return false;
+  const involvesPerson =
+    (tx.payerId === personId && tx.receiverId === ME_ID) ||
+    (tx.payerId === ME_ID && tx.receiverId === personId);
+  if (!involvesPerson) return false;
+  if (startTimestamp !== undefined && tx.dateTimestamp < startTimestamp) return false;
+  if (endTimestamp !== undefined && tx.dateTimestamp > endTimestamp) return false;
+  return true;
+}
+
+export function computeClearHistoryPreview(
+  person: Person,
+  transactions: Transaction[],
+  options: Omit<ClearHistoryOptions, 'personId'>
+): ClearHistoryPreview {
+  const { startTimestamp, endTimestamp, clearExpenses = true, deleteSettlements = false } = options;
+  let expensesCount = 0;
+  let settlementsCount = 0;
+
+  for (const tx of transactions) {
+    if (!isTxInPersonScope(tx, person.id, startTimestamp, endTimestamp)) continue;
+
+    if (tx.type === TransactionType.EXPENSE && clearExpenses) {
+      if (!tx.clearedForPersonIds?.includes(person.id)) {
+        expensesCount++;
+      }
+    } else if (tx.type === TransactionType.SETTLEMENT && deleteSettlements) {
+      settlementsCount++;
+    }
+  }
+
+  const currentBalancePaise = calculateRoommateBalance(person, transactions).netAmountPaise;
+  return { expensesCount, settlementsCount, currentBalancePaise };
+}
+
+export async function clearPersonHistory(options: ClearHistoryOptions): Promise<ClearHistoryResult> {
+  const {
+    personId,
+    startTimestamp,
+    endTimestamp,
+    clearExpenses = true,
+    deleteSettlements = false
+  } = options;
+
+  if (personId === ME_ID) {
+    throw new Error('Cannot clear history for ME.');
+  }
+
+  return db.transaction(
+    'rw',
+    [db.people, db.transactions, db.splitGroups, db.splitParticipants, db.splitLineItems],
+    async () => {
+      const person = await db.people.get(personId);
+      if (!person) {
+        throw new Error(`Person not found: ${personId}`);
+      }
+
+      // Step A (Snapshot): Compute beforeBalancePaise using balanceEngine
+      const allTxsBefore = await db.transactions.toArray();
+      const beforeBalancePaise = calculateRoommateBalance(person, allTxsBefore).netAmountPaise;
+
+      // Step B (Clear/Delete): Update clearedForPersonIds on shared expenses, garbage collect, and delete settlements
+      let clearedExpensesCount = 0;
+      let deletedSettlementsCount = 0;
+      let garbageCollectedCount = 0;
+      const affectedGroupIds = new Set<string>();
+
+      for (const tx of allTxsBefore) {
+        if (!isTxInPersonScope(tx, personId, startTimestamp, endTimestamp)) continue;
+
+        if (tx.type === TransactionType.EXPENSE && clearExpenses) {
+          if (tx.clearedForPersonIds?.includes(personId)) continue;
+
+          const updatedCleared = Array.from(new Set([...(tx.clearedForPersonIds || []), personId]));
+          await db.transactions.update(tx.id, { clearedForPersonIds: updatedCleared });
+          clearedExpensesCount++;
+
+          if (tx.groupId) {
+            affectedGroupIds.add(tx.groupId);
+            const group = await db.splitGroups.get(tx.groupId);
+            if (group) {
+              const groupCleared = Array.from(new Set([...(group.clearedForPersonIds || []), personId]));
+              await db.splitGroups.update(tx.groupId, { clearedForPersonIds: groupCleared });
+            }
+          } else {
+            // 1-on-1 expense: all non-user participants (just personId) are now cleared -> garbage collect
+            await db.transactions.delete(tx.id);
+            garbageCollectedCount++;
+          }
+        } else if (tx.type === TransactionType.SETTLEMENT && deleteSettlements) {
+          await db.transactions.delete(tx.id);
+          deletedSettlementsCount++;
+        }
+      }
+
+      // Garbage Collection for affected multi-person split bills:
+      // Only permanently delete once ALL non-user participants on that bill are present in clearedForPersonIds
+      for (const groupId of affectedGroupIds) {
+        const groupTxs = await db.transactions.where('groupId').equals(groupId).toArray();
+        const allParticipantsCleared = groupTxs.every((gtx) => {
+          const otherPersonId = gtx.payerId === ME_ID ? gtx.receiverId : gtx.payerId;
+          return gtx.clearedForPersonIds?.includes(otherPersonId);
+        });
+
+        if (allParticipantsCleared) {
+          await db.transactions.where('groupId').equals(groupId).delete();
+          await db.splitGroups.delete(groupId);
+          await db.splitParticipants.where('groupId').equals(groupId).delete();
+          await db.splitLineItems.where('groupId').equals(groupId).delete();
+          garbageCollectedCount += groupTxs.length;
+        }
+      }
+
+      // Step C (Verify): Recompute afterBalancePaise
+      const allTxsAfter = await db.transactions.toArray();
+      const afterBalancePaise = calculateRoommateBalance(person, allTxsAfter).netAmountPaise;
+
+      // Step D (Anchor): Insert invisible BALANCE_ANCHOR if driftPaise !== 0
+      const driftPaise = beforeBalancePaise - afterBalancePaise;
+      let anchorCreated = false;
+
+      if (driftPaise !== 0) {
+        const now = Date.now();
+        const anchorTx: Transaction = {
+          id: 'anchor_' + now + '_' + Math.random().toString(36).substr(2, 5),
+          payerId: driftPaise >= 0 ? personId : ME_ID,
+          receiverId: driftPaise >= 0 ? ME_ID : personId,
+          personId,
+          amountPaise: driftPaise,
+          description: 'System Balance Anchor',
+          category: Category.OTHER,
+          dateTimestamp: now,
+          type: TransactionType.BALANCE_ANCHOR,
+          createdAt: now,
+          isSystemAnchor: true
+        };
+        await db.transactions.add(anchorTx);
+        anchorCreated = true;
+      }
+
+      return {
+        clearedExpensesCount,
+        deletedSettlementsCount,
+        garbageCollectedCount,
+        beforeBalancePaise,
+        afterBalancePaise,
+        driftPaise,
+        anchorCreated
+      };
+    }
+  );
+}
+
+export async function deleteSettlementSafely(settlementId: string): Promise<ClearHistoryResult> {
+  return db.transaction('rw', [db.people, db.transactions], async () => {
+    const tx = await db.transactions.get(settlementId);
+    if (!tx) {
+      throw new Error(`Settlement not found: ${settlementId}`);
+    }
+    if (tx.type !== TransactionType.SETTLEMENT) {
+      throw new Error('Transaction is not a settlement.');
+    }
+
+    const personId = tx.payerId === ME_ID ? tx.receiverId : tx.payerId;
+    const person = await db.people.get(personId);
+    if (!person) {
+      throw new Error(`Person not found: ${personId}`);
+    }
+
+    // Step A (Snapshot)
+    const allTxsBefore = await db.transactions.toArray();
+    const beforeBalancePaise = calculateRoommateBalance(person, allTxsBefore).netAmountPaise;
+
+    // Step B (Delete)
+    await db.transactions.delete(settlementId);
+
+    // Step C (Verify)
+    const allTxsAfter = await db.transactions.toArray();
+    const afterBalancePaise = calculateRoommateBalance(person, allTxsAfter).netAmountPaise;
+
+    // Step D (Anchor)
+    const driftPaise = beforeBalancePaise - afterBalancePaise;
+    let anchorCreated = false;
+
+    if (driftPaise !== 0) {
+      const now = Date.now();
+      const anchorTx: Transaction = {
+        id: 'anchor_' + now + '_' + Math.random().toString(36).substr(2, 5),
+        payerId: driftPaise >= 0 ? personId : ME_ID,
+        receiverId: driftPaise >= 0 ? ME_ID : personId,
+        personId,
+        amountPaise: driftPaise,
+        description: 'System Balance Anchor',
+        category: Category.OTHER,
+        dateTimestamp: now,
+        type: TransactionType.BALANCE_ANCHOR,
+        createdAt: now,
+        isSystemAnchor: true
+      };
+      await db.transactions.add(anchorTx);
+      anchorCreated = true;
+    }
+
+    return {
+      clearedExpensesCount: 0,
+      deletedSettlementsCount: 1,
+      garbageCollectedCount: 1,
+      beforeBalancePaise,
+      afterBalancePaise,
+      driftPaise,
+      anchorCreated
+    };
+  });
 }
 

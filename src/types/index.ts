@@ -8,7 +8,8 @@ export enum BalanceStatus {
 
 export enum TransactionType {
   EXPENSE = 'EXPENSE',
-  SETTLEMENT = 'SETTLEMENT'
+  SETTLEMENT = 'SETTLEMENT',
+  BALANCE_ANCHOR = 'BALANCE_ANCHOR'
 }
 
 export enum Category {
@@ -43,6 +44,9 @@ export interface Transaction {
   type: TransactionType;
   createdAt: number;
   groupId?: string | null;
+  clearedForPersonIds?: string[];
+  isSystemAnchor?: boolean;
+  personId?: string;
 }
 
 export interface SplitGroup {
@@ -53,6 +57,7 @@ export interface SplitGroup {
   categoryName: string;
   dateTimestamp: number;
   createdAt: number;
+  clearedForPersonIds?: string[];
 }
 
 export interface SplitParticipant {

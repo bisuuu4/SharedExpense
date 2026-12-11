@@ -41,6 +41,45 @@
   min-width: 150px;
 }
 
+.show-cleared-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.show-cleared-toggle:hover {
+  border-color: var(--border-active);
+  color: var(--text-primary);
+}
+
+.show-cleared-toggle input[type="checkbox"] {
+  accent-color: var(--neon-cyan);
+  padding: 0;
+  width: 15px;
+  height: 15px;
+}
+
+.cleared-badge {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: rgba(100, 116, 139, 0.16);
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+}
+
 .date-groups {
   display: flex;
   flex-direction: column;

@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
-import { deleteExpense } from '../../db/repositories';
+import { deleteExpense, deleteSettlementSafely } from '../../db/repositories';
 import { calculateRoommateBalance } from '../../domain/balanceEngine';
 import { formatINR } from '../../domain/currencyUtils';
 import { generateWhatsAppReminderLink } from '../../domain/whatsappUtils';
 import { BalanceStatus, EditExpenseData, ME_ID, Person, Transaction, TransactionType } from '../../types';
 import { DigitalBillModal } from '../history/DigitalBillModal';
 import { AddExpenseModal } from '../expense/AddExpenseModal';
+import { ClearHistoryModal } from './ClearHistoryModal';
 import { Toast } from '../common/Toast';
 import { ArrowLeft, CreditCard, ArrowUpRight, Receipt, X, MessageCircle, Phone, Pencil, Trash2 } from 'lucide-react';
 import './PersonDetailsScreen.css';
@@ -28,6 +29,7 @@ export const PersonDetailsScreen: React.FC<PersonDetailsScreenProps> = ({
   const [selectedSplitGroupId, setSelectedSplitGroupId] = useState<string | null>(null);
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
   const [editExpenseData, setEditExpenseData] = useState<EditExpenseData | null>(null);
+  const [showClearModal, setShowClearModal] = useState<boolean>(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   if (!transactions || !people) return null;
@@ -38,13 +40,25 @@ export const PersonDetailsScreen: React.FC<PersonDetailsScreenProps> = ({
     ? generateWhatsAppReminderLink(person.name, person.phoneNumber, balance.absAmountPaise, meUser?.upiId)
     : '';
 
-  // Filter transactions involving this person and ME
+  // Filter visible transactions involving this person and ME (hide system anchors & cleared items)
   const personTxs = transactions
-    .filter((tx) =>
-      (tx.payerId === person.id && tx.receiverId === ME_ID) ||
-      (tx.payerId === ME_ID && tx.receiverId === person.id)
-    )
+    .filter((tx) => {
+      if (tx.isSystemAnchor || tx.type === TransactionType.BALANCE_ANCHOR) return false;
+      if (tx.clearedForPersonIds?.includes(person.id)) return false;
+      return (
+        (tx.payerId === person.id && tx.receiverId === ME_ID) ||
+        (tx.payerId === ME_ID && tx.receiverId === person.id)
+      );
+    })
     .sort((a, b) => b.dateTimestamp - a.dateTimestamp);
+
+  const handleDeleteSettlement = async (e: React.MouseEvent, settlementId: string) => {
+    e.stopPropagation();
+    if (window.confirm('Delete this settlement receipt? Your live balance will stay locked via a system balance anchor.')) {
+      await deleteSettlementSafely(settlementId);
+      setToastMsg('Settlement receipt deleted & balance preserved');
+    }
+  };
 
   // Group by date
   const grouped: Record<string, Transaction[]> = {};
@@ -72,6 +86,14 @@ export const PersonDetailsScreen: React.FC<PersonDetailsScreenProps> = ({
             {person.phoneNumber && <span className="pd-phone"><Phone size={12} /> {person.phoneNumber}</span>}
           </div>
         </div>
+        <button
+          type="button"
+          className="pd-clear-btn"
+          onClick={() => setShowClearModal(true)}
+          title="Clear History"
+        >
+          <Trash2 size={15} /> Clear History
+        </button>
       </div>
 
       {/* Balance Card */}
@@ -159,6 +181,17 @@ export const PersonDetailsScreen: React.FC<PersonDetailsScreenProps> = ({
                           </span>
                           {isSplit && <span className="split-badge">SPLIT</span>}
                           {isSettlement && <span className="settlement-badge">SETTLED</span>}
+                          {isSettlement && (
+                            <button
+                              type="button"
+                              className="tx-delete-icon-btn"
+                              title="Delete settlement receipt safely"
+                              aria-label="Delete settlement receipt"
+                              onClick={(e) => handleDeleteSettlement(e, tx.id)}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
                         </div>
                       </div>
                     );
@@ -197,6 +230,16 @@ export const PersonDetailsScreen: React.FC<PersonDetailsScreenProps> = ({
       {/* Toast Notification */}
       {toastMsg && (
         <Toast message={toastMsg} onClose={() => setToastMsg(null)} />
+      )}
+
+      {/* Clear History Modal */}
+      {showClearModal && (
+        <ClearHistoryModal
+          person={person}
+          transactions={transactions}
+          onClose={() => setShowClearModal(false)}
+          onCleared={(msg) => setToastMsg(msg)}
+        />
       )}
 
       {/* Transaction Detail Modal */}

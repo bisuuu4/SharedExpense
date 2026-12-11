@@ -64,6 +64,19 @@ export class CozyLedgerDatabase extends Dexie {
       budgetReservedExpenses: 'id, budgetId, isPaid, createdAt',
       budgetExpenses: 'id, budgetId, dateTimestamp, category, createdAt'
     });
+    this.version(4).stores({
+      people: 'id, name, isArchived, createdAt',
+      transactions: 'id, payerId, receiverId, dateTimestamp, type, groupId, personId',
+      splitGroups: 'id, payerId, dateTimestamp',
+      splitParticipants: 'id, groupId, personId',
+      splitLineItems: 'id, groupId, personId',
+      settings: 'key',
+      favoriteItems: 'id, name, category, createdAt',
+      budgets: 'id, isActive, startDate, endDate, createdAt',
+      budgetTopUps: 'id, budgetId, dateTimestamp, createdAt',
+      budgetReservedExpenses: 'id, budgetId, isPaid, createdAt',
+      budgetExpenses: 'id, budgetId, dateTimestamp, category, createdAt'
+    });
   }
 }
 
